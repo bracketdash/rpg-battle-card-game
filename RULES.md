@@ -1,35 +1,33 @@
 # RPG Battle Card Game — Rules (canonical)
 
-Components, Setup & How To Play
+## Components, Setup & How To Play
 
-Character Cards
+### Character Cards
 
-These characters will be your champions in battle. Their **STR** determines how powerful their attacks are, while their **MAG** determines how powerful their healing spells.
+These characters will be your champions in battle. Their **STR** determines how powerful their attacks are, while their **MAG** determines how powerful their healing spells. Each also has a signature **ability**.
 
-To begin setting up the game, take turns drafting each of these characters. For 2-player games, each player should draft 3 characters. For 3-player games, draft 2 each, and for 4 or more players, choose 1 each. Start each character at their maximum HP by placing a marker on that cell on their card. If they would drop below 1 HP during battle, tilt their card sideways to signify that they cannot take action and cannot be healed except via the Revive action.
+To begin setting up the game, take turns drafting each of these characters. For 2-player games, each player should draft 3 characters. For 3- and 4-player games, draft 2 each. In 3- and 4-player games every champion starts with **+3 HP**. Start each character at their maximum HP by placing a marker on that cell on their card. If they would drop below 1 HP during battle, tilt their card sideways to signify that they cannot take action and cannot be healed except via the Revive action.
 
-Character list:
+| Name   | HP  | STR | MAG | Ability |
+| :----: | :-: | :-: | :-: | :------ |
+| Vex    | 14  | 4   | 4   | **Riposte.** When Vex dodges an attack, the attacker takes 2 damage. |
+| Kalen  | 17  | 3   | 3   | **Spellblade.** When Kalen's attack lands, he restores 3 HP (once per card). |
+| Anya   | 23  | 3   | 2   | **True Aim.** Anya's attacks can't be dodged or countered. |
+| Sera   | 30  | 2   | 1   | **Guardian.** While Sera stands, enemies' single-target attacks must target her. In 2-player games, each hit on her deals 2 less (min 1). |
+| Gideon | 18  | 4   | 2   | **Warlord.** When Gideon knocks out a character, draw 1 card. |
+| Mystra | 18  | 2   | 4   | **Wellspring.** Mystra's heals and revives restore 3 extra HP. |
+| Sybil  | 21  | 1   | 3   | **Foresight.** While Sybil stands, you draw up to 6 cards at the end of your turn instead of 5. |
+| Thorne | 25  | 3   | 1   | **Berserk.** At half HP or less, Thorne has +2 STR. |
 
-| Name   | HP  | STR | MAG |
-| :----: | :-: | :-: | :-: |
-| Vex    | 13  | 4   | 4   |
-| Kalen  | 17  | 3   | 3   |
-| Anya   | 23  | 2   | 2   |
-| Sera   | 30  | 1   | 1   |
-| Gideon | 17  | 4   | 2   |
-| Mystra | 17  | 2   | 4   |
-| Sybil  | 23  | 1   | 3   |
-| Thorne | 23  | 3   | 1   |
-
-Winning & Losing
+### Winning & Losing
 
 When a character would drop below 1 HP, they are considered to have been knocked out, or KO’d. While there is a way to revive them, they cannot be healed with normal healing spells, and if all of a player’s characters are KO’d, they are out of the game. The winner is the last player with at least one character still active.
 
-On Your Turn
+### On Your Turn
 
 For each of your active characters, from left to right, you may have them take one action by playing a card from your hand (other than a Quick Action card, which you may use during other people’s turns). After you have exhausted your actions, you may draw back up to a 5-card hand, or draw 1. This ends your turn and it passes to the next player.
 
-Action Cards
+### Action Cards
 
 These 100 cards comprise the possible actions your characters may take during battle. Once all players have completed their character draft, shuffle these and deal 5 cards to each player, then place the rest of the cards facedown as the draw deck, with space next to it for a discard pile.
 
@@ -60,6 +58,16 @@ These 100 cards comprise the possible actions your characters may take during ba
 
 
 ---
+
+## Balance notes (v2)
+
+The original character list (HP/STR/MAG only) was tuned with thousands of simulated games (`npm run balance`, random drafts, CPU players). Findings and changes:
+
+- **Sera was far too weak** (her team won 35% of 2-player games): STR 1 / MAG 1 made her turns nearly worthless, and high HP alone doesn't stop opponents from attacking her allies. She now has STR 2 and **Guardian**. The armor part of Guardian only applies in 2-player games: in free-for-all, toughness is worth much more (she won ~60% with armor there).
+- **Gideon and Vex were the strongest picks** (~58%). Instead of nerfs, everyone else was brought up, and both got +1 HP because they are the first to fall in 3–4 player games.
+- **Anya** (STR 2 → 3, True Aim), **Mystra** (+1 HP, Wellspring), **Sybil** (−2 HP, Foresight), **Thorne** (+2 HP, Berserk) and **Kalen** (Spellblade) were adjusted so every champion now wins **48–52%** of the 2-player games they're in.
+- **4-player games draft 2 champions each** (all eight are used). With 1 each, a single glass-cannon pick was eliminated almost instantly (Vex won 7% of 4-player games).
+- **+3 HP in 3–4 player games**: each champion faces more attackers in a free-for-all, which punished low-HP champions.
 
 ## Digital edition: clarifications
 

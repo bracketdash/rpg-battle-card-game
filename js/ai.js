@@ -14,6 +14,7 @@
 })(typeof self !== "undefined" ? self : this, function (E) {
   "use strict";
 
+  const LEADER_BIAS = 0.5;
   const NOISE = { easy: 6, normal: 1.5, hard: 0 };
 
   // Tiny independent RNG so the AI never disturbs the game's seeded RNG.
@@ -36,22 +37,40 @@
     return hp + 8 * (1 - Math.exp(-hp / 5));
   }
 
-  const CARD_VALUE = {
-    attack: 1.4, attackAll: 1.6, heal: 1.0, healAll: 1.1, absorb: 0.8, revive: 1.0,
-    discard: 0.9, draw: 0.6, steal: 1.1, dodge: 1.6, counter: 2.0,
-  };
+  const FLAT_VALUE = { absorb: 0.8, discard: 0.9, draw: 0.6, steal: 1.1, dodge: 1.6, counter: 2.0 };
+
+  /** What a card in hand is worth: roughly what its best user could do with it. */
+  function cardValue(def, standing, enemies) {
+    const maxStr = Math.max(0, ...standing.map((c) => E.effStat(c, "str")));
+    const maxMag = Math.max(0, ...standing.map((c) => c.mag));
+    switch (def.type) {
+      case "attack":
+        return 0.4 + 0.35 * maxStr * def.mult;
+      case "attackAll":
+        return 0.4 + 0.25 * maxStr * def.mult * Math.max(1, enemies);
+      case "heal":
+      case "healAll":
+        return 0.4 + 0.2 * maxMag * def.mult;
+      case "revive":
+        return 0.6 + 0.2 * maxMag * def.mult;
+      default:
+        return FLAT_VALUE[def.type] || 1;
+    }
+  }
 
   function sideValue(s, p) {
     const pl = s.players[p];
     if (pl.eliminated) return 0;
     let v = 0;
+    const standing = pl.chars.filter((c) => !c.isKO);
+    const enemies = E.opponents(s, p).reduce((a, o) => a + s.players[o].chars.filter((c) => !c.isKO).length, 0);
     const hasRevive = pl.hand.some((c) => E.cardDef(c).type === "revive");
     pl.chars.forEach((ch) => {
       if (ch.isKO) v += hasRevive ? 4 : 1;
-      else v += 16 + hpValue(ch.hp) + 1.6 * (ch.str + ch.mag);
+      else v += 16 + hpValue(ch.hp) + 1.6 * (E.effStat(ch, "str") + ch.mag);
     });
     pl.hand.forEach((c) => {
-      v += CARD_VALUE[E.cardDef(c).type] || 1;
+      v += cardValue(E.cardDef(c), standing, enemies);
     });
     return v;
   }
@@ -59,8 +78,13 @@
   function evaluate(s, p) {
     if (s.phase === "over") return s.winner === p ? 10000 : -10000;
     let v = sideValue(s, p);
-    E.opponents(s, p).forEach((o) => {
-      v -= sideValue(s, o);
+    const opps = E.opponents(s, p);
+    const vals = opps.map((o) => sideValue(s, o));
+    if (vals.length === 1) return v - vals[0];
+    // Free-for-all: hurting the strongest rival matters most, so nobody turtles to victory.
+    const mean = vals.reduce((a, b) => a + b, 0) / vals.length || 1;
+    vals.forEach((x) => {
+      v -= x * (0.5 + (LEADER_BIAS * x) / mean);
     });
     return v;
   }
@@ -128,7 +152,8 @@
     const attacker = s.players[pend.attacker.p].chars[pend.attacker.c];
     const dodges = E.countByType(pl.hand, "dodge");
     const counters = E.countByType(pl.hand, "counter");
-    const lethal = pend.dmg >= target.hp;
+    const dmg = E.hitDamage(s, t); // after armor
+    const lethal = dmg >= target.hp;
     const diff = pl.difficulty || "normal";
     if (diff === "easy") {
       const rng = rngFor(s);
@@ -136,8 +161,9 @@
     }
     const counterKills = !attacker.isKO && pend.dmg >= attacker.hp;
     if (counters && (counterKills || lethal || pend.dmg >= 5)) return { type: "react", choice: "counter" };
-    if (dodges && (lethal || pend.dmg >= Math.max(4, Math.ceil(target.hp * 0.35))))
-      return { type: "react", choice: "dodge" };
+    // Vex's Riposte makes every dodge an attack too
+    const dodgeBar = target.key === "vex" ? 2 : Math.max(4, Math.ceil(target.hp * 0.35));
+    if (dodges && (lethal || dmg >= dodgeBar)) return { type: "react", choice: "dodge" };
     if (counters && pend.dmg >= 3 && dodges === 0 && pl.hand.length >= 4)
       return { type: "react", choice: "counter" };
     return { type: "react", choice: "none" };

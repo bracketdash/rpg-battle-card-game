@@ -2,7 +2,12 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { E, battle, cardIn } = require("./helpers.js");
 
+// Default teams (see helpers.js):
+//   P1: Vex 14/4/4, Kalen 17/3/3, Anya 23/3/2
+//   P2: Thorne 25/3/1, Gideon 18/4/2, Mystra 18/2/4
 const hp = (s, p, c) => s.players[p].chars[c].hp;
+
+// ------------------------------------------------------------- data ---
 
 test("deck matches RULES.md: 100 cards with the listed quantities", () => {
   const total = E.CARDS.reduce((a, c) => a + c.count, 0);
@@ -14,18 +19,28 @@ test("deck matches RULES.md: 100 cards with the listed quantities", () => {
   assert.equal(byName["Revive"], 7);
 });
 
-test("characters match RULES.md", () => {
-  const sera = E.CHAR_BY_KEY.sera;
-  assert.deepEqual([sera.hp, sera.str, sera.mag], [30, 1, 1]);
-  const vex = E.CHAR_BY_KEY.vex;
-  assert.deepEqual([vex.hp, vex.str, vex.mag], [13, 4, 4]);
+test("champions match RULES.md", () => {
+  const table = {
+    vex: [14, 4, 4], kalen: [17, 3, 3], anya: [23, 3, 2], sera: [30, 2, 1],
+    gideon: [18, 4, 2], mystra: [18, 2, 4], sybil: [21, 1, 3], thorne: [25, 3, 1],
+  };
   assert.equal(E.CHARACTERS.length, 8);
+  E.CHARACTERS.forEach((c) => {
+    assert.deepEqual([c.hp, c.str, c.mag], table[c.key], c.name);
+    assert.ok(E.ABILITIES[c.key].name && E.ABILITIES[c.key].text(2).length > 20, `${c.name} has an ability`);
+  });
 });
+
+test("describe() gives every card text", () => {
+  E.CARDS.forEach((c) => assert.ok(E.describe(c).length > 10, c.key));
+});
+
+// ------------------------------------------------------------ setup ---
 
 test("draft: players alternate, picks per player depend on player count, last drafter starts", () => {
   assert.equal(E.picksPerPlayer(2), 3);
   assert.equal(E.picksPerPlayer(3), 2);
-  assert.equal(E.picksPerPlayer(4), 1);
+  assert.equal(E.picksPerPlayer(4), 2);
   let s = E.createGame({ seed: 5 });
   assert.equal(E.drafter(s), 0);
   s = E.dispatch(s, { type: "pick", key: "vex" });
@@ -41,6 +56,20 @@ test("draft: players alternate, picks per player depend on player count, last dr
   assert.equal(E.cardCount(s), 100);
 });
 
+test("4 players draft 2 champions each, using all 8", () => {
+  let s = E.createGame({ seed: 2, players: [1, 2, 3, 4].map((i) => ({ name: `P${i}` })) });
+  E.CHARACTERS.forEach((c) => (s = E.dispatch(s, { type: "pick", key: c.key })));
+  assert.equal(s.phase, "play");
+  s.players.forEach((p) => assert.equal(p.chars.length, 2));
+});
+
+test("free-for-all champions get bonus HP", () => {
+  let s = E.createGame({ seed: 2, players: [{}, {}, {}] });
+  s = E.dispatch(s, { type: "pick", key: "vex" });
+  assert.equal(s.players[0].chars[0].maxHP, 14 + E.TUNING.ffaHpBonus);
+  assert.equal(E.startingHP("vex", 2), 14);
+});
+
 test("same seed, same game", () => {
   const go = () => {
     let s = E.createGame({ seed: 42 });
@@ -50,11 +79,12 @@ test("same seed, same game", () => {
   assert.deepEqual(go(), go());
 });
 
+// ---------------------------------------------------------- actions ---
+
 test("attack deals STR × mult damage to the chosen enemy", () => {
   let s = battle({ hands: [["attack3"], []] });
-  // Vex (STR 4) plays Attack III on Sera
   s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "attack3"), target: { p: 1, c: 0 } });
-  assert.equal(hp(s, 1, 0), 30 - 12);
+  assert.equal(hp(s, 1, 0), 25 - 12);
   assert.equal(s.actor, 1, "next character acts");
   assert.equal(E.cardCount(s), 100);
 });
@@ -77,7 +107,7 @@ test("defender with a quick action gets a reaction prompt; Dodge negates the hit
   assert.throws(() => E.dispatch(s, { type: "pass" }), /Nothing to pass/);
   assert.throws(() => E.dispatch(s, { type: "react", choice: "counter" }), /No counter/);
   s = E.dispatch(s, { type: "react", choice: "dodge" });
-  assert.equal(hp(s, 1, 1), 17);
+  assert.equal(hp(s, 1, 1), 18);
   assert.equal(s.players[1].hand.length, 0, "dodge card was spent");
   assert.equal(s.pending, null);
   assert.equal(s.actor, 1);
@@ -88,7 +118,7 @@ test("declining to react takes the damage and keeps the card", () => {
   let s = battle({ hands: [["attack1"], ["dodge"]] });
   s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "attack1"), target: { p: 1, c: 1 } });
   s = E.dispatch(s, { type: "react", choice: "none" });
-  assert.equal(hp(s, 1, 1), 13);
+  assert.equal(hp(s, 1, 1), 14);
   assert.equal(s.players[1].hand.length, 1);
 });
 
@@ -97,7 +127,7 @@ test("Counter reverses the attack onto the attacker and can KO them", () => {
   s.players[0].chars[0].hp = 10;
   s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "attack3"), target: { p: 1, c: 0 } });
   s = E.dispatch(s, { type: "react", choice: "counter" });
-  assert.equal(hp(s, 1, 0), 30, "Sera untouched");
+  assert.equal(hp(s, 1, 0), 25, "Thorne untouched");
   assert.equal(hp(s, 0, 0), 0, "Vex (10 HP) takes 12 and is KO'd");
   assert.equal(s.players[0].chars[0].isKO, true);
   assert.equal(s.actor, 1, "turn continues with the next character");
@@ -107,15 +137,13 @@ test("Attack All hits every opposing character and asks each one for a reaction"
   let s = battle({ hands: [["attackAll2"], ["dodge", "counter"]] });
   s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "attackAll2") });
   assert.deepEqual(s.pending.awaiting, { p: 1, c: 0 });
-  s = E.dispatch(s, { type: "react", choice: "none" }); // Sera takes 8
+  s = E.dispatch(s, { type: "react", choice: "none" }); // Thorne takes 8
   assert.deepEqual(s.pending.awaiting, { p: 1, c: 1 });
   s = E.dispatch(s, { type: "react", choice: "dodge" }); // Gideon dodges
   assert.deepEqual(s.pending.awaiting, { p: 1, c: 2 });
   s = E.dispatch(s, { type: "react", choice: "counter" }); // Mystra counters 8 onto Vex
-  assert.equal(hp(s, 1, 0), 22);
-  assert.equal(hp(s, 1, 1), 17);
-  assert.equal(hp(s, 1, 2), 17);
-  assert.equal(hp(s, 0, 0), 5);
+  assert.deepEqual([hp(s, 1, 0), hp(s, 1, 1), hp(s, 1, 2)], [17, 18, 18]);
+  assert.equal(hp(s, 0, 0), 6);
   assert.equal(s.pending, null);
 });
 
@@ -123,7 +151,7 @@ test("Attack All without reactions resolves immediately", () => {
   let s = battle({ hands: [["attackAll1"], ["heal1"]] });
   s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "attackAll1") });
   assert.equal(s.pending, null);
-  assert.deepEqual(s.players[1].chars.map((c) => c.hp), [26, 13, 13]);
+  assert.deepEqual(s.players[1].chars.map((c) => c.hp), [21, 14, 14]);
 });
 
 test("Heal removes MAG × mult damage, capped at max HP; needs a damaged ally", () => {
@@ -139,14 +167,12 @@ test("Heal removes MAG × mult damage, capped at max HP; needs a damaged ally", 
 
 test("Heal All heals standing allies only", () => {
   let s = battle({ hands: [["healAll2"], []] });
+  s.players[0].chars[0].hp = 10;
   s.players[0].chars[1].hp = 5;
   s.players[0].chars[2].hp = 0;
   s.players[0].chars[2].isKO = true;
-  s.players[0].chars[0].hp = 10;
   s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "healAll2") });
-  assert.equal(hp(s, 0, 0), 13);
-  assert.equal(hp(s, 0, 1), 13);
-  assert.equal(hp(s, 0, 2), 0);
+  assert.deepEqual([hp(s, 0, 0), hp(s, 0, 1), hp(s, 0, 2)], [14, 13, 0]);
 });
 
 test("Revive brings back a KO'd ally with MAG × mult HP, and they can act later this turn", () => {
@@ -163,7 +189,7 @@ test("Revive brings back a KO'd ally with MAG × mult HP, and they can act later
 
 test("Absorb moves damage from allies onto the actor, within the cap", () => {
   let s = battle({ teams: [["sera", "vex", "kalen"], ["anya", "gideon", "mystra"]], hands: [["absorb3"], []] });
-  s.players[0].chars[1].hp = 5; // Vex 8 damage
+  s.players[0].chars[1].hp = 5; // Vex 9 damage
   s.players[0].chars[2].hp = 15; // Kalen 2 damage
   const id = cardIn(s, 0, "absorb3"); // Sera MAG 1 ×3 = cap 3
   assert.throws(() => E.dispatch(s, { type: "play", cardId: id, donors: [{ c: 1, amt: 4 }] }), /at most 3/);
@@ -171,9 +197,7 @@ test("Absorb moves damage from allies onto the actor, within the cap", () => {
   assert.throws(() => E.dispatch(s, { type: "play", cardId: id, donors: [{ c: 0, amt: 1 }] }), /Invalid donor/);
   assert.throws(() => E.dispatch(s, { type: "play", cardId: id, donors: [] }), /Choose/);
   s = E.dispatch(s, { type: "play", cardId: id, donors: [{ c: 1, amt: 2 }, { c: 2, amt: 1 }] });
-  assert.equal(hp(s, 0, 0), 27);
-  assert.equal(hp(s, 0, 1), 7);
-  assert.equal(hp(s, 0, 2), 16);
+  assert.deepEqual([hp(s, 0, 0), hp(s, 0, 1), hp(s, 0, 2)], [27, 7, 16]);
 });
 
 test("Absorb can knock out the actor", () => {
@@ -192,11 +216,7 @@ test("Discard, Steal and Draw move cards and keep the total at 100", () => {
   s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "steal"), target: 1 });
   assert.equal(s.players[1].hand.length, 0);
   assert.equal(s.players[0].hand.length, 2); // draw2 + stolen card
-  assert.equal(E.isPlayable(s, s.players[0].hand.find((c) => c.key === "draw2")), true);
-  const before = s.players[0].hand.length;
   s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "draw2") });
-  // that was the last action, so the turn ended (drawing up to 5) — check via card total instead
-  assert.ok(before >= 1);
   assert.equal(E.cardCount(s), 100);
 });
 
@@ -204,6 +224,8 @@ test("Discard/Steal need an opponent with cards", () => {
   const s = battle({ hands: [["discard1", "steal"], []] });
   s.players[0].hand.forEach((c) => assert.equal(E.isPlayable(s, c), false));
 });
+
+// ------------------------------------------------------------- turns ---
 
 test("turn order: left to right, KO'd characters skipped, then end-of-turn draw", () => {
   let s = battle({ hands: [["attack1"], ["heal1"]] });
@@ -220,9 +242,7 @@ test("turn order: left to right, KO'd characters skipped, then end-of-turn draw"
 
 test("end of turn with 5+ cards draws exactly 1", () => {
   let s = battle({ hands: [["dodge", "dodge", "dodge", "dodge", "dodge", "counter"], []] });
-  s = E.dispatch(s, { type: "pass" });
-  s = E.dispatch(s, { type: "pass" });
-  s = E.dispatch(s, { type: "pass" });
+  for (let i = 0; i < 3; i++) s = E.dispatch(s, { type: "pass" });
   assert.equal(s.players[0].hand.length, 7);
 });
 
@@ -286,6 +306,90 @@ test("dispatch never mutates the input state", () => {
   assert.equal(JSON.stringify(s), snapshot);
 });
 
-test("describe() gives every card text", () => {
-  E.CARDS.forEach((c) => assert.ok(E.describe(c).length > 10, c.key));
+// --------------------------------------------------------- abilities ---
+
+test("Guardian: single-target attacks must hit Sera, who blocks 2 per hit in duels", () => {
+  let s = battle({ teams: [["vex", "kalen", "anya"], ["gideon", "sera", "mystra"]], hands: [["attack1", "attackAll1"], []] });
+  const tg = E.targetsFor(s, s.players[0].hand[0]);
+  assert.deepEqual(tg.options, [{ p: 1, c: 1 }], "only Sera can be targeted");
+  assert.throws(() => E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "attack1"), target: { p: 1, c: 0 } }), /Invalid target/);
+  s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "attack1"), target: { p: 1, c: 1 } });
+  assert.equal(hp(s, 1, 1), 30 - (4 - 2), "Vex's 4 damage is reduced to 2");
+  // Attack All ignores Guardian
+  s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "attackAll1") }); // Kalen, STR 3
+  assert.deepEqual([hp(s, 1, 0), hp(s, 1, 1), hp(s, 1, 2)], [15, 27, 15]);
+});
+
+test("Guardian: at least 1 damage always gets through; no armor in free-for-all; falls when Sera does", () => {
+  let s = battle({ teams: [["sybil", "kalen", "anya"], ["gideon", "sera", "mystra"]], hands: [["attack1"], []] });
+  s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "attack1"), target: { p: 1, c: 1 } }); // Sybil STR 1
+  assert.equal(hp(s, 1, 1), 29);
+
+  let m = battle({ teams: [["vex", "kalen"], ["sera", "gideon"], ["anya", "mystra"]], hands: [["attack1"], [], []] });
+  m = E.dispatch(m, { type: "play", cardId: cardIn(m, 0, "attack1"), target: { p: 1, c: 0 } });
+  assert.equal(hp(m, 1, 0), m.players[1].chars[0].maxHP - 4, "full damage in 3-player games");
+
+  const k = battle({ teams: [["vex", "kalen", "anya"], ["gideon", "sera", "mystra"]], hands: [["attack1"], []] });
+  k.players[1].chars[1].isKO = true;
+  k.players[1].chars[1].hp = 0;
+  assert.equal(E.targetsFor(k, k.players[0].hand[0]).options.length, 2);
+});
+
+test("Riposte: when Vex dodges, the attacker takes 2", () => {
+  let s = battle({ teams: [["gideon", "kalen", "anya"], ["vex", "thorne", "mystra"]], hands: [["attack1"], ["dodge"]] });
+  s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "attack1"), target: { p: 1, c: 0 } });
+  s = E.dispatch(s, { type: "react", choice: "dodge" });
+  assert.equal(hp(s, 1, 0), 14);
+  assert.equal(hp(s, 0, 0), 16);
+  assert.ok(s.events.some((e) => e.type === "ability" && e.name === "Riposte"));
+});
+
+test("Spellblade: Kalen restores 3 HP once per attack that lands", () => {
+  let s = battle({ hands: [["attackAll1"], []] });
+  s = E.dispatch(s, { type: "pass" }); // Vex
+  s.players[0].chars[1].hp = 10;
+  s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "attackAll1") }); // hits 3
+  assert.equal(hp(s, 0, 1), 13);
+});
+
+test("True Aim: Anya's attacks skip reactions", () => {
+  let s = battle({ hands: [["attack2"], ["dodge", "counter"]] });
+  s = E.dispatch(s, { type: "pass" });
+  s = E.dispatch(s, { type: "pass" });
+  s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "attack2"), target: { p: 1, c: 1 } });
+  assert.equal(hp(s, 1, 1), 18 - 6);
+  assert.equal(s.players[1].hand.length, 2, "no reaction was offered");
+  assert.ok(s.events.some((e) => e.type === "ability" && e.name === "True Aim"));
+});
+
+test("Warlord: Gideon draws a card when he KOs someone", () => {
+  let s = battle({ teams: [["gideon", "kalen", "anya"], ["thorne", "vex", "mystra"]], hands: [["attack1"], []] });
+  s.players[1].chars[0].hp = 3;
+  s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "attack1"), target: { p: 1, c: 0 } });
+  assert.equal(s.players[1].chars[0].isKO, true);
+  assert.equal(s.players[0].hand.length, 1, "drew a replacement card");
+  assert.equal(E.cardCount(s), 100);
+});
+
+test("Wellspring: Mystra's heals and revives restore 3 extra", () => {
+  let s = battle({ teams: [["mystra", "kalen", "anya"], ["thorne", "vex", "gideon"]], hands: [["heal1"], []] });
+  s.players[0].chars[1].hp = 5;
+  s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "heal1"), target: { p: 0, c: 1 } });
+  assert.equal(hp(s, 0, 1), 5 + 4 + 3);
+});
+
+test("Foresight: with Sybil standing, draw up to 6", () => {
+  let s = battle({ teams: [["sybil", "kalen", "anya"], ["thorne", "vex", "gideon"]], hands: [[], []] });
+  for (let i = 0; i < 3; i++) s = E.dispatch(s, { type: "pass" });
+  assert.equal(s.players[0].hand.length, 6);
+});
+
+test("Berserk: Thorne gains +2 STR at half HP or less", () => {
+  const s = battle({ teams: [["thorne", "kalen", "anya"], ["sera", "vex", "gideon"]], hands: [["attack1"], []] });
+  const thorne = s.players[0].chars[0];
+  const atk = E.CARD_BY_KEY.attack1;
+  assert.equal(E.cardPower(atk, thorne), 3);
+  thorne.hp = 12;
+  assert.equal(E.isBerserk(thorne), true);
+  assert.equal(E.cardPower(atk, thorne), 5);
 });

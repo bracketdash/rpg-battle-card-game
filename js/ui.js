@@ -20,7 +20,7 @@
     discard: "✂", draw: "❐", steal: "✋", dodge: "➹", counter: "⇄",
   };
   const ROLES = {
-    vex: "Glass cannon", kalen: "All-rounder", anya: "Steady", sera: "Tank",
+    vex: "Glass cannon", kalen: "Sustain", anya: "Sharpshooter", sera: "Tank",
     gideon: "Heavy hitter", mystra: "Healer", sybil: "Support", thorne: "Bruiser",
   };
   const SPEEDS = [
@@ -404,10 +404,11 @@
         <div class="dc-title">${base.title}</div>
         <div class="dc-role">${ROLES[base.key]}</div>
         <div class="dc-stats">
-          <span class="st hp" title="Hit points">♥ ${base.hp}</span>
+          <span class="st hp" title="Hit points">♥ ${E.startingHP(base.key, state.players.length)}</span>
           <span class="st str" title="Strength: attack power">⚔ ${base.str}</span>
           <span class="st mag" title="Magic: healing power">✦ ${base.mag}</span>
         </div>
+        <div class="dc-ability"><b>${E.ABILITIES[base.key].name}</b>${E.ABILITIES[base.key].text(state.players.length)}</div>
         ${owner >= 0 ? `<div class="dc-owner p${owner}">${esc(state.players[owner].name)}</div>` : ""}`;
       if (available && isHuman) el.addEventListener("click", () => pick(base.key));
       pool.appendChild(el);
@@ -539,13 +540,19 @@
     const prev = ui.prevHp[k] != null ? ui.prevHp[k] : ch.hp;
     const pct = (hp) => Math.round((hp / ch.maxHP) * 100);
     const low = !ch.isKO && ch.hp / ch.maxHP <= 0.3;
+    const ab = E.ABILITIES[ch.key];
+    const abText = ab.text(state.players.length);
+    const guarding = E.TUNING.guardianOn && E.isGuarding(ch);
+    const berserk = E.isBerserk(ch);
+    const str = E.effStat(ch, "str");
     return `<div class="char ${ch.isKO ? "ko" : ""} ${acting ? "acting" : ""} ${acted ? "acted" : ""} ${targetable ? "targetable" : ""} ${awaiting ? "awaiting" : ""} ${attacking ? "attacking" : ""} ${low ? "low" : ""}"
-        data-ref="${k}" style="--hue:${base.hue}" title="${base.name} ${base.title} — ${ROLES[base.key]}">
+        data-ref="${k}" style="--hue:${base.hue}" title="${base.name} ${base.title} — ${ab.name}: ${esc(abText)}">
       ${acting ? '<div class="ribbon">ACTING</div>' : ""}
       ${charPortrait(ch.key)}
       <div class="char-name">${base.name}</div>
       <div class="hpbar"><div class="hpfill" style="width:${pct(prev)}%" data-pct="${pct(ch.hp)}"></div><span class="hptext">${ch.hp} / ${ch.maxHP}</span></div>
-      <div class="char-stats"><span class="st str" title="STR">⚔ ${ch.str}</span><span class="st mag" title="MAG">✦ ${ch.mag}</span></div>
+      <div class="char-stats"><span class="st str ${str > ch.str ? "boosted" : ""}" title="STR">⚔ ${str}</span><span class="st mag" title="MAG">✦ ${ch.mag}</span></div>
+      <div class="ability-chip ${guarding ? "guarding" : ""} ${berserk ? "berserk" : ""}">${guarding ? "🛡 " : berserk ? "🔥 " : ""}${ab.name}</div>
       <div class="ko-stamp">KO</div>
     </div>`;
   }
@@ -685,7 +692,10 @@
       const tg = E.targetsFor(state, sel);
       cancelBtn.classList.remove("hidden");
       const what = `<b>${def.name}</b>`;
-      if (tg.kind === "enemyChar") prompt.innerHTML = `${actor.name}: ${what} for ${E.cardPower(def, actor)} — pick an enemy to strike.`;
+      if (tg.kind === "enemyChar") {
+        const guarded = E.opponents(state, state.current).some((o) => state.players[o].chars.some((c) => E.isGuarding(c)) && state.players[o].chars.filter((c) => !c.isKO).length > 1);
+        prompt.innerHTML = `${actor.name}: ${what} for ${E.cardPower(def, actor)} — pick an enemy to strike.${guarded ? ' <span class="muted">🛡 Sera is guarding her allies.</span>' : ""}`;
+      }
       else if (tg.kind === "allyChar") prompt.innerHTML = `${actor.name}: ${what} for ${E.cardPower(def, actor)} — pick an injured ally.`;
       else if (tg.kind === "koAlly") prompt.innerHTML = `${actor.name}: ${what} — pick a fallen ally to revive.`;
       else if (tg.kind === "opponent" && tg.options.length > 1) prompt.innerHTML = `${actor.name}: ${what} — pick an opponent.`;
@@ -815,7 +825,8 @@
     const hand = state.players[t.p].hand;
     const dodges = E.countByType(hand, "dodge");
     const counters = E.countByType(hand, "counter");
-    const after = Math.max(0, tgt.hp - pend.dmg);
+    const hit = E.hitDamage(state, t);
+    const after = Math.max(0, tgt.hp - hit);
     const more = pend.queue.length - 1;
     const atkAfter = Math.max(0, atk.hp - pend.dmg);
     SFX.play("alert");
@@ -827,7 +838,7 @@
           ${charPortrait(atk.key)}<span class="vs-arrow">⚔➜</span>${charPortrait(tgt.key)}
         </div>
         <h2>Incoming attack!</h2>
-        <p><b>${atk.name}</b>'s <b>${pend.card}</b> hits <b>${tgt.name}</b> for <b class="dmg">${pend.dmg}</b> damage.</p>
+        <p><b>${atk.name}</b>'s <b>${pend.card}</b> hits <b>${tgt.name}</b> for <b class="dmg">${hit}</b> damage${hit < pend.dmg ? ` <span class="muted">(${pend.dmg - hit} blocked by Guardian)</span>` : ""}.</p>
         <p class="muted">${tgt.name}: ${tgt.hp} → <b class="${after === 0 ? "dmg" : ""}">${after === 0 ? "KO!" : after}</b>${more > 0 ? ` · ${more} more ${more === 1 ? "target" : "targets"} after this` : ""}</p>
       </div>
       <div class="react-options">
@@ -939,7 +950,7 @@
       (c) => `<tr><td><span class="mini-chip g-${E.TYPE_INFO[c.type].group}">${ICONS[c.type]}</span> ${c.name}</td><td>${c.count}</td><td>${E.describe(c)}</td></tr>`,
     ).join("");
     const charRows = E.CHARACTERS.map(
-      (c) => `<tr><td>${charPortrait(c.key, "tiny")} <b>${c.name}</b> <span class="muted">${c.title}</span></td><td>${c.hp}</td><td>${c.str}</td><td>${c.mag}</td><td class="muted">${ROLES[c.key]}</td></tr>`,
+      (c) => `<tr><td class="nowrap">${charPortrait(c.key, "tiny")} <b>${c.name}</b></td><td>${c.hp}</td><td>${c.str}</td><td>${c.mag}</td><td><b>${E.ABILITIES[c.key].name}.</b> <span class="muted">${E.ABILITIES[c.key].text(state ? state.players.length : 0)}</span></td></tr>`,
     ).join("");
     const el = openModal(
       "rules",
@@ -958,7 +969,8 @@
         </ol>
         <p class="muted">Keys: <kbd>1</kbd>–<kbd>9</kbd> select a card · <kbd>Enter</kbd> play · <kbd>S</kbd> skip · <kbd>Esc</kbd> cancel · <kbd>D</kbd>/<kbd>C</kbd>/<kbd>N</kbd> react · <kbd>Ctrl+Z</kbd> undo · <kbd>L</kbd> log · <kbd>M</kbd> mute</p>
         <h3>Champions</h3>
-        <table class="ref"><thead><tr><th></th><th>HP</th><th>STR</th><th>MAG</th><th></th></tr></thead><tbody>${charRows}</tbody></table>
+        <table class="ref"><thead><tr><th></th><th>HP</th><th>STR</th><th>MAG</th><th>Ability</th></tr></thead><tbody>${charRows}</tbody></table>
+        <p class="muted">In 3–4 player games every champion starts with +${E.TUNING.ffaHpBonus} HP.</p>
         <h3>Action cards</h3>
         <table class="ref"><thead><tr><th>Card</th><th>Qty</th><th>Effect</th></tr></thead><tbody>${cardRows}</tbody></table>
       </div>`,
@@ -1056,6 +1068,12 @@
           break;
         case "absorb":
           flash(charEl(ev.p, ev.c), "absorbing", 900);
+          break;
+        case "ability":
+          floatText(charEl(ev.p, ev.c), `${ev.name}!`, "ability");
+          flash(charEl(ev.p, ev.c), "countering", 700);
+          SFX.play("counter");
+          stagger = 180;
           break;
         case "discard":
           SFX.play("trick");

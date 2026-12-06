@@ -110,7 +110,7 @@ test("setup screen → draft → full battle through the DOM → victory screen"
   window.close();
 });
 
-test("selecting a card highlights valid targets; undo restores the previous state", async () => {
+test("selecting a card highlights valid targets (Guardian applies); undo restores the previous state", async () => {
   const window = boot();
   const { engine: E } = window.RBC;
   let s = E.createGame({ seed: 9, players: [{ name: "Hero", kind: "human" }, { name: "Bot", kind: "cpu" }] });
@@ -133,17 +133,18 @@ test("selecting a card highlights valid targets; undo restores the previous stat
   assert.match(cards[0].textContent, /8/, "card shows Vex's real damage (STR 4 × 2)");
 
   cards[0].click();
-  assert.equal(doc.querySelectorAll(".char.targetable").length, 3, "all three enemies are targetable");
+  assert.equal(doc.querySelectorAll(".char.targetable").length, 1, "Sera's Guardian leaves only her targetable");
+  assert.match(doc.querySelector("#prompt").textContent, /guarding/);
   assert.equal(doc.querySelectorAll("#me .char.targetable").length, 0);
 
   doc.querySelector('.char.targetable[data-ref="1-0"]').click(); // hit Sera
-  assert.equal(window.RBC.app.state.players[1].chars[0].hp, 22);
+  assert.equal(window.RBC.app.state.players[1].chars[0].hp, 24, "8 damage, 2 blocked");
   assert.ok(window.localStorage.getItem("rbc_save_v2").includes('"phase":"play"'), "game is saved");
 
   window.RBC.app.undo();
   assert.equal(window.RBC.app.state.players[1].chars[0].hp, 30, "undo restores Sera");
   window.RBC.app.redo();
-  assert.equal(window.RBC.app.state.players[1].chars[0].hp, 22, "redo re-applies the hit");
+  assert.equal(window.RBC.app.state.players[1].chars[0].hp, 24, "redo re-applies the hit");
   window.close();
 });
 

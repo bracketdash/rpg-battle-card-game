@@ -21,14 +21,14 @@
   // ---------------------------------------------------------------- data ---
 
   const CHARACTERS = [
-    { key: "vex", name: "Vex", title: "the Duelist", hp: 13, str: 4, mag: 4, glyph: "✦", hue: 330 },
+    { key: "vex", name: "Vex", title: "the Duelist", hp: 14, str: 4, mag: 4, glyph: "✦", hue: 330 },
     { key: "kalen", name: "Kalen", title: "the Spellblade", hp: 17, str: 3, mag: 3, glyph: "⚚", hue: 200 },
-    { key: "anya", name: "Anya", title: "the Ranger", hp: 23, str: 2, mag: 2, glyph: "➶", hue: 130 },
-    { key: "sera", name: "Sera", title: "the Bulwark", hp: 30, str: 1, mag: 1, glyph: "⛨", hue: 45 },
-    { key: "gideon", name: "Gideon", title: "the Warlord", hp: 17, str: 4, mag: 2, glyph: "⚔", hue: 5 },
-    { key: "mystra", name: "Mystra", title: "the Archmage", hp: 17, str: 2, mag: 4, glyph: "✷", hue: 265 },
-    { key: "sybil", name: "Sybil", title: "the Oracle", hp: 23, str: 1, mag: 3, glyph: "☾", hue: 180 },
-    { key: "thorne", name: "Thorne", title: "the Berserker", hp: 23, str: 3, mag: 1, glyph: "⚒", hue: 22 },
+    { key: "anya", name: "Anya", title: "the Ranger", hp: 23, str: 3, mag: 2, glyph: "➶", hue: 130 },
+    { key: "sera", name: "Sera", title: "the Bulwark", hp: 30, str: 2, mag: 1, glyph: "⛨", hue: 45 },
+    { key: "gideon", name: "Gideon", title: "the Warlord", hp: 18, str: 4, mag: 2, glyph: "⚔", hue: 5 },
+    { key: "mystra", name: "Mystra", title: "the Archmage", hp: 18, str: 2, mag: 4, glyph: "✷", hue: 265 },
+    { key: "sybil", name: "Sybil", title: "the Oracle", hp: 21, str: 1, mag: 3, glyph: "☾", hue: 180 },
+    { key: "thorne", name: "Thorne", title: "the Berserker", hp: 25, str: 3, mag: 1, glyph: "⚒", hue: 22 },
   ];
 
   // type: what the card does. mult: the STR / MAG multiplier (or card count).
@@ -56,6 +56,46 @@
     { key: "dodge", name: "Dodge", type: "dodge", mult: 1, count: 7 },
     { key: "counter", name: "Counter", type: "counter", mult: 1, count: 3 },
   ];
+
+  /**
+   * Champion abilities and the numbers behind them. TUNING is exported so the
+   * balance lab (scripts/balance.js) can experiment without editing code.
+   */
+  const TUNING = {
+    guardianOn: true, // Sera: single-target attacks must target her
+    // Sera: damage blocked per hit (min 1 gets through), by player count.
+    // Toughness is worth far more in free-for-all, so she only has armor in duels.
+    seraArmor: { 2: 2, 3: 0, 4: 0 },
+    foresightHand: 6, // Sybil: hand size while she stands
+    mystraBonus: 3, // Mystra: extra HP on heals and revives
+    berserkStr: 2, // Thorne: extra STR at or below half HP
+    kalenDrain: 3, // Kalen: HP regained when an attack of his lands (once per card)
+    gideonDraw: 1, // Gideon: cards drawn per KO
+    riposteDmg: 2, // Vex: damage dealt back when she dodges
+    anyaTrueAim: true, // Anya: attacks can't be dodged or countered
+    // Free-for-all puts more attackers on each champion; a flat HP bonus
+    // (worth most to fragile champions) keeps them in the fight.
+    ffaHpBonus: 3,
+  };
+
+  const ABILITIES = {
+    vex: { name: "Riposte", text: () => `When Vex dodges an attack, the attacker takes ${TUNING.riposteDmg} damage.` },
+    kalen: { name: "Spellblade", text: () => `When Kalen's attack lands, he restores ${TUNING.kalenDrain} HP.` },
+    anya: { name: "True Aim", text: () => "Anya's attacks can't be dodged or countered." },
+    sera: {
+      name: "Guardian",
+      text: (n) => {
+        const a = typeof TUNING.seraArmor === "number" ? TUNING.seraArmor : TUNING.seraArmor[n || 2] || 0;
+        const base = "While Sera stands, enemies' single-target attacks must target her.";
+        if (n && n > 2) return a ? `${base} Each hit on her deals ${a} less (min 1).` : base;
+        return `${base} In duels, each hit on her also deals ${TUNING.seraArmor[2] || a} less (min 1).`;
+      },
+    },
+    gideon: { name: "Warlord", text: () => `When Gideon knocks out a character, draw ${TUNING.gideonDraw} card.` },
+    mystra: { name: "Wellspring", text: () => `Mystra's heals and revives restore ${TUNING.mystraBonus} extra HP.` },
+    sybil: { name: "Foresight", text: () => `While Sybil stands, you draw up to ${TUNING.foresightHand} cards instead of 5.` },
+    thorne: { name: "Berserk", text: () => `At half HP or less, Thorne gains +${TUNING.berserkStr} STR.` },
+  };
 
   const CARD_BY_KEY = Object.fromEntries(CARDS.map((c) => [c.key, c]));
   const CHAR_BY_KEY = Object.fromEntries(CHARACTERS.map((c) => [c.key, c]));
@@ -96,17 +136,52 @@
     }
   }
 
+  /** A character's STR or MAG right now, including abilities. */
+  function effStat(ch, stat) {
+    if (!ch) return 0;
+    let v = ch[stat];
+    if (stat === "str" && ch.key === "thorne" && !ch.isKO && ch.hp * 2 <= ch.maxHP) v += TUNING.berserkStr;
+    return v;
+  }
+  /** Damage the pending attack would deal to target t if it lands. */
+  function hitDamage(s, t) {
+    const ch = charAt(s, t);
+    const armor = ch && ch.key === "sera" ? seraArmor(s) : 0;
+    return Math.max(1, s.pending.dmg - armor);
+  }
+  function seraArmor(s) {
+    const a = TUNING.seraArmor;
+    return typeof a === "number" ? a : a[s.players.length] || 0;
+  }
+  function isGuarding(ch) {
+    return ch.key === "sera" && !ch.isKO;
+  }
+  function isBerserk(ch) {
+    return ch.key === "thorne" && !ch.isKO && ch.hp * 2 <= ch.maxHP && TUNING.berserkStr > 0;
+  }
+
   /** The concrete number a card produces for a given acting character. */
   function cardPower(def, actor) {
     const stat = TYPE_INFO[def.type].stat;
     if (!stat) return def.mult;
-    return (actor ? actor[stat] : 0) * def.mult;
+    let v = effStat(actor, stat) * def.mult;
+    if (actor && actor.key === "mystra" && ["heal", "healAll", "revive"].includes(def.type)) v += TUNING.mystraBonus;
+    return v;
+  }
+
+  function handSize(s, p) {
+    const sybil = s.players[p].chars.some((c) => c.key === "sybil" && !c.isKO);
+    return sybil ? TUNING.foresightHand : HAND_SIZE;
+  }
+
+  /** A champion's starting (max) HP in a game with n players. */
+  function startingHP(key, n) {
+    return CHAR_BY_KEY[key].hp + (n > 2 ? TUNING.ffaHpBonus : 0);
   }
 
   function picksPerPlayer(numPlayers) {
     if (numPlayers <= 2) return 3;
-    if (numPlayers === 3) return 2;
-    return 1;
+    return 2;
   }
 
   // ----------------------------------------------------------------- rng ---
@@ -339,7 +414,8 @@
     const p = s.current;
     const pl = s.players[p];
     if (!pl.eliminated) {
-      const n = pl.hand.length < HAND_SIZE ? HAND_SIZE - pl.hand.length : 1;
+      const size = handSize(s, p);
+      const n = pl.hand.length < size ? size - pl.hand.length : 1;
       const got = drawCards(s, p, n);
       if (got) log(s, `${pl.name} draws ${got} card${got > 1 ? "s" : ""}.`, "draw");
     }
@@ -392,7 +468,14 @@
         pend.queue.shift();
         continue;
       }
-      if (!(opts && opts.noReactions) && hasReaction(s, t.p)) {
+      const attacker = charAt(s, pend.attacker);
+      const trueAim = TUNING.anyaTrueAim && attacker.key === "anya";
+      if (trueAim && !pend.aimed && hasReaction(s, t.p)) {
+        pend.aimed = true;
+        log(s, `True Aim! ${attacker.name}'s attack can't be dodged or countered.`, "ability");
+        emit(s, { type: "ability", p: pend.attacker.p, c: pend.attacker.c, name: "True Aim" });
+      }
+      if (!(opts && opts.noReactions) && !trueAim && hasReaction(s, t.p)) {
         pend.awaiting = t;
         emit(s, { type: "reactionPrompt", p: t.p, c: t.c });
         return;
@@ -412,6 +495,11 @@
     if (choice === "dodge") {
       log(s, `${target.name} dodges ${attacker.name}'s ${pend.card}!`, "dodge");
       emit(s, { type: "dodge", p: t.p, c: t.c });
+      if (target.key === "vex" && TUNING.riposteDmg > 0 && !attacker.isKO) {
+        log(s, `Riposte! ${attacker.name} takes ${TUNING.riposteDmg} damage.`, "ability");
+        emit(s, { type: "ability", p: t.p, c: t.c, name: "Riposte" });
+        damageChar(s, pend.attacker, TUNING.riposteDmg, t);
+      }
     } else if (choice === "counter") {
       if (attacker.isKO) {
         log(s, `${target.name} counters — but ${attacker.name} is already down.`, "counter");
@@ -422,8 +510,21 @@
         damageChar(s, pend.attacker, pend.dmg, t);
       }
     } else {
-      log(s, `${attacker.name}'s ${pend.card} hits ${target.name} for ${pend.dmg}.`, "attack");
-      damageChar(s, t, pend.dmg, pend.attacker);
+      const armor = target.key === "sera" ? seraArmor(s) : 0;
+      const dmg = hitDamage(s, t);
+      log(s, `${attacker.name}'s ${pend.card} hits ${target.name} for ${dmg}${armor ? ` (${armor} blocked)` : ""}.`, "attack");
+      const dealt = damageChar(s, t, dmg, pend.attacker);
+      if (dealt > 0 && attacker.key === "kalen" && TUNING.kalenDrain > 0 && !pend.drained && !attacker.isKO && attacker.hp < attacker.maxHP) {
+        pend.drained = true; // once per attack
+        healChar(s, pend.attacker, TUNING.kalenDrain);
+      }
+      if (target.isKO && attacker.key === "gideon" && TUNING.gideonDraw > 0) {
+        const got = drawCards(s, pend.attacker.p, TUNING.gideonDraw);
+        if (got) {
+          log(s, `Warlord! ${s.players[pend.attacker.p].name} draws ${got} card${got > 1 ? "s" : ""}.`, "ability");
+          emit(s, { type: "ability", p: pend.attacker.p, c: pend.attacker.c, name: "Warlord" });
+        }
+      }
     }
     checkEliminations(s);
   }
@@ -442,11 +543,14 @@
     const out = { kind: info.target, options: [] };
     switch (info.target) {
       case "enemyChar":
-        opponents(s, me).forEach((p) =>
-          s.players[p].chars.forEach((ch, c) => {
-            if (!ch.isKO) out.options.push({ p, c });
-          }),
-        );
+        opponents(s, me).forEach((p) => {
+          const chars = s.players[p].chars;
+          // Guardian: a standing Sera shields the rest of her team
+          const guard = TUNING.guardianOn ? chars.findIndex((ch) => isGuarding(ch)) : -1;
+          chars.forEach((ch, c) => {
+            if (!ch.isKO && (guard < 0 || c === guard)) out.options.push({ p, c });
+          });
+        });
         break;
       case "allyChar":
         mine.forEach((ch, c) => {
@@ -466,6 +570,7 @@
       case "opponent":
         out.options = opponents(s, me).filter((p) => s.players[p].hand.length > 0);
         break;
+
       default:
         break;
     }
@@ -535,11 +640,12 @@
     const p = drafter(s);
     s.pool.splice(idx, 1);
     const base = CHAR_BY_KEY[action.key];
+    const hp = startingHP(base.key, s.players.length);
     s.players[p].chars.push({
       key: base.key,
       name: base.name,
-      hp: base.hp,
-      maxHP: base.hp,
+      hp,
+      maxHP: hp,
       str: base.str,
       mag: base.mag,
       isKO: false,
@@ -732,10 +838,19 @@
     CHAR_BY_KEY,
     TYPE_INFO,
     HAND_SIZE,
+    TUNING,
+    ABILITIES,
+    effStat,
+    isBerserk,
+    isGuarding,
+    hitDamage,
+    seraArmor,
+    handSize,
     describe,
     cardPower,
     cardDef,
     picksPerPlayer,
+    startingHP,
     createGame,
     dispatch,
     targetsFor,

@@ -5,6 +5,7 @@ Draft a party of champions, then battle with a 100-card deck of attacks, heals, 
 A browser version of a tabletop card game (full rules in [RULES.md](RULES.md)). It has no build step and no server requirement.
 
 - **2–4 seats, human or CPU.** Play solo against CPU opponents (Easy / Normal / Hard), pass one device around for hot-seat play with friends, or mix both.
+- **Eight champions, eight abilities.** Sera forces enemies to fight through her, Anya's arrows can't be dodged, Thorne gets stronger as he bleeds, and so on. Every champion wins 47–52% of simulated duels.
 - **The real rules.** Covers the character draft, left-to-right turns, and *Dodge* and *Counter* as quick actions you play when attacked.
 - **Juicy feedback.** Damage numbers, KO stamps, card showcases, screen shake, synthesized sound effects, a battle log and an end-of-game MVP.
 - **Never lose a game.** Battles auto-save to your browser, and you can undo/redo your moves.
@@ -43,7 +44,8 @@ js/sound.js         Web Audio sound effects (no asset files)
 js/ui.js            rendering, input, animations, hot-seat, save/undo
 test/               node:test suites: rules, AI, and an end-to-end jsdom game
 scripts/serve.js    tiny static server for `npm start`
-scripts/simulate.js CPU-vs-CPU balance report
+scripts/simulate.js CPU difficulty / seat report
+scripts/balance.js  champion balance lab (TUNE='{"chars":{...},"tuning":{...}}' to experiment)
 RULES.md            canonical rules + digital-edition clarifications
 ```
 
@@ -55,7 +57,8 @@ The engine is the single source of truth. `dispatch(state, action)` returns a ne
 npm install          # only needed for the jsdom UI test
 npm test             # all tests (rules, AI, end-to-end UI)
 npm run test:rules   # engine + AI only, no dependencies
-npm run simulate     # win rates and game length across many CPU games
+npm run simulate     # CPU difficulty matchups and game length
+npm run balance      # champion win rates with random drafts (args: games, players)
 ```
 
-When you change a rule, update `RULES.md`, `js/engine.js` and `test/engine.test.js` together.
+When you change a rule, update `RULES.md`, `js/engine.js` and `test/engine.test.js` together. Ability numbers live in `TUNING` in `js/engine.js`. Run `npm run balance` after changing them.

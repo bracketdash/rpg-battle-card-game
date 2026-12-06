@@ -12,7 +12,7 @@ function card(key) {
  * independent of the shuffle. Removed cards go to the discard pile so the
  * total card count stays 100.
  */
-function battle({ teams = [["vex", "kalen", "anya"], ["sera", "gideon", "mystra"]], hands = [[], []], current = 0, seed = 1, players } = {}) {
+function battle({ teams = [["vex", "kalen", "anya"], ["thorne", "gideon", "mystra"]], hands = [[], []], current = 0, seed = 1, players } = {}) {
   let s = E.createGame({
     seed,
     players: players || teams.map((_, i) => ({ name: `P${i + 1}`, kind: "human" })),
