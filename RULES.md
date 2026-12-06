@@ -1,4 +1,4 @@
-RPG Battle Card Game — Rules (canonical)
+# RPG Battle Card Game — Rules (canonical)
 
 Components, Setup & How To Play
 
@@ -42,12 +42,12 @@ These 100 cards comprise the possible actions your characters may take during ba
 | Attack All II | 3   | Deal STR X 2 damage to all opposing characters.     |
 | Heal          | 5   | Remove MAG damage from one character.               |
 | Heal II       | 3   | Remove MAG X 2 damage from one character.           |
-| Heal III      | 2   | Remove MAG X 3 damage to one character.             |
+| Heal III      | 2   | Remove MAG X 3 damage from one character.           |
 | Heal All      | 2   | Remove MAG damage from all friendly characters.     |
 | Heal All II   | 1   | Remove MAG X 2 damage from all friendly characters. |
 | Absorb        | 4   | Move up to MAG damage from elsewhere to self.       |
 | Absorb II     | 3   | Move up to MAG X 2 damage from elsewhere to self.   |
-| Absorb III    | 2   | Move to up MAG X 3 damage from elsewhere to self.   |
+| Absorb III    | 2   | Move up to MAG X 3 damage from elsewhere to self.   |
 | Revive        | 7   | Revive and heal a character up to MAG HP.           |
 | Revive II     | 3   | Revive and heal a character up to MAG X 2 HP.       |
 | Discard       | 4   | An opponent must discard 1 card from their hand.    |
@@ -61,6 +61,19 @@ These 100 cards comprise the possible actions your characters may take during ba
 
 ---
 
-Notes:
-- These rules are canonical for this repository and should be used to drive game logic and UI behavior.
-- Any deviations in the codebase should be fixed or documented.
+## Digital edition: clarifications
+
+These rules are canonical and drive `js/engine.js`. Where the table-top text leaves room for interpretation, the digital edition does this:
+
+- **Draft order.** Players alternate picks (P1, P2, P1, …). Whoever made the **last pick takes the first turn**, to offset the first-pick advantage.
+- **Acting order.** Your standing characters act left to right, once each. A character revived mid-turn who sits to the *right* of the one acting still gets their action that turn.
+- **Skipping.** Any character may skip their action.
+- **Targets.** Attacks target opposing characters. Heal targets an injured, standing ally. Revive targets one of your own KO'd characters and sets their HP to MAG × n (capped at max HP).
+- **Absorb** moves damage *from your other standing characters* onto the acting character (healing them). You choose how much from each ally, up to the cap. Absorbing can knock out the absorber.
+- **Discard** removes random cards from the opponent's hand. **Steal** takes a random card. With more than two players you choose which opponent.
+- **Quick actions.** Dodge and Counter can't be played on your own turn. When one of your characters is targeted by an attack and you hold one, you're asked whether to use it. *Attack All* asks separately for each character it hits.
+  - *Dodge*: that character takes no damage.
+  - *Counter*: the attacker takes the damage instead. A counter can't be dodged or countered.
+- **End of turn.** If you have fewer than 5 cards, draw back up to 5; otherwise draw 1.
+- **Empty deck.** The discard pile is shuffled to form a new deck.
+- **Elimination.** When all of a player's characters are KO'd, that player is out and their hand is discarded. The last player with a standing character wins.

@@ -2,86 +2,158 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>RPG Battle Card Game</title>
-    <link rel="stylesheet" href="styles.css" />
+    <meta name="description" content="Draft a party of champions and battle with action cards. Play against the computer or friends on one device." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>" />
+    <link rel="stylesheet" href="css/styles.css" />
   </head>
   <body>
-    <div id="app">
-      <!-- fixed app header: title on left, status on right -->
-      <header class="app-header">
-        <h1>RPG Battle Card Game</h1>
-        <div id="status"></div>
-      </header>
+    <header class="topbar">
+      <div class="brand" title="RPG Battle Card Game">
+        <span class="brand-mark">⚔</span>
+        <span class="brand-name">RPG Battle <em>Card Game</em></span>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-undo" class="icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+        <button id="btn-redo" class="icon-btn" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
+        <button id="btn-speed" class="icon-btn" title="CPU speed" aria-label="CPU speed">⏵</button>
+        <button id="btn-sound" class="icon-btn" title="Sound on/off (M)" aria-label="Toggle sound">🔊</button>
+        <button id="btn-log" class="icon-btn" title="Battle log (L)" aria-label="Battle log">📜</button>
+        <button id="btn-rules" class="icon-btn" title="How to play (?)" aria-label="How to play">?</button>
+        <button id="btn-menu" class="icon-btn" title="Back to the main menu" aria-label="Main menu">☰</button>
+      </div>
+    </header>
 
-      <main>
-        <section id="game-screen" class="screen hidden">
-          <div class="players-row">
-            <div class="player-panel" id="player-1-panel">
-              <h3>Player 1</h3>
-              <div class="characters" id="player-1-chars"></div>
-              <div class="hand-area">
-                <h4>Hand</h4>
-                <div id="hand-1" class="card-grid hand"></div>
-                <div class="turn-controls">
-                  <button class="play-selected" data-player="0">Play Card</button>
-                  <button class="skip-action secondary" data-player="0">Pass</button>
-                </div>
-              </div>
-            </div>
+    <main id="app">
+      <!-- Main menu / game setup -->
+      <section id="screen-setup" class="screen">
+        <div class="setup-hero">
+          <div class="hero-cards" aria-hidden="true">
+            <div class="hero-card c1">⚔</div>
+            <div class="hero-card c2">✚</div>
+            <div class="hero-card c3">✦</div>
+          </div>
+          <h1>RPG Battle <span>Card Game</span></h1>
+          <p class="tagline">Draft your champions. Play your cards. Be the last one standing.</p>
+        </div>
 
-            <div class="player-panel" id="player-2-panel">
-              <h3>Player 2</h3>
-              <div class="characters" id="player-2-chars"></div>
-              <div class="hand-area">
-                <h4>Hand</h4>
-                <div id="hand-2" class="card-grid hand"></div>
-                <div class="turn-controls">
-                  <button class="play-selected" data-player="1">Play Card</button>
-                  <button class="skip-action secondary" data-player="1">Pass</button>
-                </div>
-              </div>
+        <div class="setup-panel">
+          <div id="continue-box" class="continue-box hidden">
+            <div>
+              <strong>Battle in progress</strong>
+              <span id="continue-desc" class="muted"></span>
             </div>
+            <button id="btn-continue" class="btn primary">Continue</button>
           </div>
 
-          <!-- top controls removed: status bar is the single source of instructions -->
-        </section>
+          <div class="setup-row">
+            <span class="setup-label">Players</span>
+            <div class="seg" id="player-count" role="radiogroup" aria-label="Number of players">
+              <button data-n="2" class="on">2</button>
+              <button data-n="3">3</button>
+              <button data-n="4">4</button>
+            </div>
+            <span id="picks-note" class="muted"></span>
+          </div>
+          <div id="seats" class="seats"></div>
+          <div class="setup-actions">
+            <button id="btn-start" class="btn primary big">Start the Draft</button>
+            <button id="btn-how" class="btn ghost">How to play</button>
+          </div>
+        </div>
+      </section>
 
-        <section id="draft-screen" class="screen">
-          <h2>Draft Characters</h2>
-          <!-- Draft picks are shown inline in the player panels so we reuse the same DOM for draft and game -->
-          <div id="available-characters" class="card-grid"></div>
-          <button id="start-game-btn" disabled>Start Game</button>
-        </section>
-        <!-- Log removed: using console for diagnostics now -->
-      </main>
+      <!-- Draft -->
+      <section id="screen-draft" class="screen hidden">
+        <div class="draft-head">
+          <h2 id="draft-title">Draft your champions</h2>
+          <p id="draft-sub" class="muted"></p>
+        </div>
+        <div id="draft-pool" class="draft-pool"></div>
+        <div id="draft-teams" class="draft-teams"></div>
+        <div class="draft-actions">
+          <button id="btn-random-pick" class="btn ghost">🎲 Pick for me</button>
+        </div>
+      </section>
+
+      <!-- Battle -->
+      <section id="screen-battle" class="screen hidden">
+        <div id="opponents" class="opponents"></div>
+
+        <div class="midfield">
+          <div class="piles">
+            <div class="pile deck" title="Draw deck">
+              <div class="pile-card back"></div>
+              <span id="deck-count" class="pile-count">0</span>
+            </div>
+            <div class="pile discard" title="Discard pile">
+              <div id="discard-top" class="pile-card empty"></div>
+              <span id="discard-count" class="pile-count">0</span>
+            </div>
+          </div>
+          <div id="banner" class="banner"></div>
+          <div id="showcase" class="showcase"></div>
+        </div>
+
+        <div id="me" class="me"></div>
+
+        <div class="controls">
+          <div id="prompt" class="prompt"></div>
+          <div class="control-buttons">
+            <button id="btn-cancel" class="btn ghost hidden">Cancel</button>
+            <button id="btn-play" class="btn primary hidden">Play</button>
+            <button id="btn-pass" class="btn secondary">Skip</button>
+          </div>
+        </div>
+        <div id="hand" class="hand"></div>
+      </section>
+    </main>
+
+    <aside id="log-panel" class="log-panel" aria-label="Battle log">
+      <div class="log-head">
+        <h3>Battle Log</h3>
+        <button id="btn-log-close" class="icon-btn" aria-label="Close log">✕</button>
+      </div>
+      <ol id="log" class="log"></ol>
+    </aside>
+
+    <!-- Generic modal (reaction, absorb, rules) -->
+    <div id="modal" class="overlay hidden" role="dialog" aria-modal="true">
+      <div class="modal-card" id="modal-card"></div>
     </div>
 
-    <!-- Modal for multi-step actions (Absorb) -->
-    <div id="modal" class="hidden">
-      <div id="modal-inner">
-        <h3 id="modal-title">Modal</h3>
-        <div id="modal-body"></div>
-        <div id="modal-actions">
-          <button id="modal-confirm">Confirm</button>
-          <button id="modal-cancel" class="secondary">Cancel</button>
+    <!-- Hot-seat curtain: hides hands when passing the device -->
+    <div id="curtain" class="overlay curtain hidden">
+      <div class="curtain-card">
+        <div class="curtain-icon" aria-hidden="true"><span class="card-back"></span><span class="card-back"></span></div>
+        <h2 id="curtain-title">Pass the device</h2>
+        <p id="curtain-sub" class="muted"></p>
+        <button id="btn-reveal" class="btn primary big">I'm ready</button>
+      </div>
+    </div>
+
+    <!-- Victory -->
+    <div id="victory" class="overlay hidden">
+      <div class="victory-card">
+        <div id="confetti" class="confetti" aria-hidden="true"></div>
+        <div class="trophy">🏆</div>
+        <h2 id="victory-title"></h2>
+        <p id="victory-sub" class="muted"></p>
+        <div id="victory-stats" class="victory-stats"></div>
+        <div class="victory-actions">
+          <button id="btn-rematch" class="btn primary big">Rematch</button>
+          <button id="btn-view-board" class="btn ghost">View board</button>
+          <button id="btn-new" class="btn ghost">Main menu</button>
         </div>
       </div>
     </div>
 
-    <!-- Floating actions (Undo / Redo / Reset) -->
-    <div id="floating-actions" aria-hidden="false">
-      <button id="undo-btn" title="Undo (Ctrl+Z)">Undo</button>
-      <button id="redo-btn" title="Redo (Ctrl+Y)">Redo</button>
-      <button id="reset-btn" title="Reset saved game">Reset</button>
-    </div>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
 
-    <script src="game-core-browser.js"></script>
-    <script src="app-state.js"></script>
-    <script src="app-ui.js"></script>
-    <script src="app-actions.js"></script>
-    <script src="app-turns.js"></script>
-    <script src="app-modal.js"></script>
-    <script src="app.js"></script>
+    <script src="js/engine.js"></script>
+    <script src="js/ai.js"></script>
+    <script src="js/sound.js"></script>
+    <script src="js/ui.js"></script>
   </body>
 </html>

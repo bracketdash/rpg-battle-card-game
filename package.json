@@ -1,17 +1,19 @@
 {
   "name": "rpg-battle-card-game",
-  "version": "0.1.0",
-  "description": "Tests for RPG Battle Card Game",
-  "main": "app.js",
+  "version": "1.0.0",
+  "description": "Draft a party of champions and battle with action cards — against the computer or friends on one device.",
+  "private": true,
   "scripts": {
-    "test": "mocha --exit --recursive test",
-    "test:watch": "mocha --watch --exit --recursive test"
+    "start": "node scripts/serve.js",
+    "test": "node --test \"test/*.test.js\"",
+    "test:rules": "node --test test/engine.test.js test/ai.test.js",
+    "simulate": "node scripts/simulate.js"
+  },
+  "engines": {
+    "node": ">=21"
   },
   "devDependencies": {
-    "chai": "^4.3.7",
-    "jsdom": "^22.1.0",
-    "mocha": "^10.2.0"
+    "jsdom": "^22.1.0"
   },
-  "author": "",
   "license": "MIT"
 }

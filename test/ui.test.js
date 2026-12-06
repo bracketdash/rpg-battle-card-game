@@ -1,0 +1,162 @@
+/*
+ * End-to-end UI test: loads index.html in jsdom, drafts, and plays a whole
+ * game through the real DOM (clicking cards, targets and reaction buttons)
+ * against a CPU opponent.
+ */
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { JSDOM } = require("jsdom");
+
+const ROOT = path.join(__dirname, "..");
+const SCRIPTS = ["js/engine.js", "js/ai.js", "js/sound.js", "js/ui.js"];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function boot(preset) {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8").replace(/<script src=[^>]+><\/script>/g, "");
+  const dom = new JSDOM(html, { url: "http://localhost/", runScripts: "outside-only", pretendToBeVisual: true });
+  const { window } = dom;
+  window.localStorage.setItem("rbc_speed", "2"); // fastest CPU
+  window.localStorage.setItem("rbc_muted", "1");
+  if (preset) preset(window);
+  SCRIPTS.forEach((f) => window.eval(fs.readFileSync(path.join(ROOT, f), "utf8")));
+  return window;
+}
+
+async function until(fn, ms = 8000, step = 20) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (fn()) return true;
+    await sleep(step);
+  }
+  return false;
+}
+
+/** Take one human decision through the DOM. Returns false if nothing to do. */
+function humanStep(window) {
+  const $ = (s) => window.document.querySelector(s);
+  const curtain = $("#curtain");
+  if (!curtain.classList.contains("hidden")) {
+    $("#btn-reveal").click();
+    return true;
+  }
+  const app = window.RBC.app;
+  if (!app.canAct()) return false;
+  const react = $(".react-btn.dodge:not([disabled])") || $('.react-btn[data-choice="none"]');
+  if (react && !$("#modal").classList.contains("hidden")) {
+    react.click();
+    return true;
+  }
+  const absorbOk = $('#modal [data-act="ok"]');
+  if (absorbOk && !$("#modal").classList.contains("hidden")) {
+    absorbOk.click();
+    return true;
+  }
+  const target = $(".char.targetable") || $(".player-panel.targetable .panel-head");
+  if (target) {
+    target.click();
+    return true;
+  }
+  const play = $("#btn-play:not(.hidden)");
+  if (play) {
+    play.click();
+    return true;
+  }
+  const card = $("#hand .card.playable");
+  if (card) {
+    card.click();
+    return true;
+  }
+  $("#btn-pass").click();
+  return true;
+}
+
+test("setup screen → draft → full battle through the DOM → victory screen", { timeout: 120000 }, async () => {
+  const window = boot();
+  const $ = (s) => window.document.querySelector(s);
+  assert.equal($("#screen-setup").classList.contains("hidden"), false, "starts on the menu");
+  assert.equal(window.document.querySelectorAll(".seat").length, 2);
+
+  $("#btn-start").click();
+  assert.equal($("#screen-draft").classList.contains("hidden"), false, "draft screen shown");
+  assert.equal(window.document.querySelectorAll(".draft-card").length, 8);
+  assert.equal(window.document.querySelectorAll(".draft-card.pickable").length, 8);
+
+  // human picks by clicking; CPU picks on its own
+  for (let i = 0; i < 3; i++) {
+    assert.ok(await until(() => window.document.querySelector(".draft-card.pickable")), "a pick is available");
+    window.document.querySelector(".draft-card.pickable").click();
+  }
+  assert.ok(await until(() => window.RBC.app.state.phase === "play"), "battle starts after the draft");
+  assert.equal($("#screen-battle").classList.contains("hidden"), false);
+  assert.equal(window.document.querySelectorAll("#me .char").length, 3);
+  assert.equal(window.document.querySelectorAll("#opponents .char").length, 3);
+
+  let steps = 0;
+  while (window.RBC.app.state.phase !== "over" && steps < 3000) {
+    if (!humanStep(window)) await sleep(15);
+    else steps++;
+    await sleep(1);
+  }
+  assert.equal(window.RBC.app.state.phase, "over", "the game finishes");
+  assert.ok(await until(() => !$("#victory").classList.contains("hidden"), 5000), "victory screen appears");
+  assert.match($("#victory-title").textContent, /wins|draw/i);
+  assert.ok(window.document.querySelectorAll("#victory-stats tbody tr").length === 6);
+
+  // rematch goes straight back to the draft with the same players
+  $("#btn-rematch").click();
+  assert.equal(window.RBC.app.state.phase, "draft");
+  window.close();
+});
+
+test("selecting a card highlights valid targets; undo restores the previous state", async () => {
+  const window = boot();
+  const { engine: E } = window.RBC;
+  let s = E.createGame({ seed: 9, players: [{ name: "Hero", kind: "human" }, { name: "Bot", kind: "cpu" }] });
+  for (const k of ["vex", "sera", "kalen", "gideon", "anya", "mystra"]) s = E.dispatch(s, { type: "pick", key: k });
+  s = E.clone(s);
+  s.current = 0;
+  s.actor = 0;
+  s.actorPtr = 0;
+  // deterministic hand: an Attack and a Heal; opponent holds nothing
+  const take = (key) => s.deck.splice(s.deck.findIndex((c) => c.key === key), 1)[0];
+  s.discard.push(...s.players[0].hand.splice(0), ...s.players[1].hand.splice(0));
+  s.players[0].hand.push(take("attack2"), take("heal1"));
+  window.RBC.app.load(s);
+  const doc = window.document;
+
+  const cards = doc.querySelectorAll("#hand .card");
+  assert.equal(cards.length, 2);
+  assert.ok(cards[0].classList.contains("playable"), "attack is playable");
+  assert.ok(!cards[1].classList.contains("playable"), "heal is not (nobody is hurt)");
+  assert.match(cards[0].textContent, /8/, "card shows Vex's real damage (STR 4 × 2)");
+
+  cards[0].click();
+  assert.equal(doc.querySelectorAll(".char.targetable").length, 3, "all three enemies are targetable");
+  assert.equal(doc.querySelectorAll("#me .char.targetable").length, 0);
+
+  doc.querySelector('.char.targetable[data-ref="1-0"]').click(); // hit Sera
+  assert.equal(window.RBC.app.state.players[1].chars[0].hp, 22);
+  assert.ok(window.localStorage.getItem("rbc_save_v2").includes('"phase":"play"'), "game is saved");
+
+  window.RBC.app.undo();
+  assert.equal(window.RBC.app.state.players[1].chars[0].hp, 30, "undo restores Sera");
+  window.RBC.app.redo();
+  assert.equal(window.RBC.app.state.players[1].chars[0].hp, 22, "redo re-applies the hit");
+  window.close();
+});
+
+test("a saved battle resumes on reload", async () => {
+  const first = boot();
+  first.document.querySelector("#btn-start").click();
+  first.document.querySelector(".draft-card.pickable").click();
+  const saved = first.localStorage.getItem("rbc_save_v2");
+  first.close();
+
+  const second = boot((w) => w.localStorage.setItem("rbc_save_v2", saved));
+  assert.equal(second.RBC.app.state.phase, "draft");
+  assert.equal(second.RBC.app.state.players[0].chars.length, 1);
+  assert.equal(second.document.querySelector("#screen-draft").classList.contains("hidden"), false);
+  second.close();
+});

@@ -1,103 +1,61 @@
-# RPG Battle Card Game
+# ⚔ RPG Battle Card Game
 
-Local-play, client-only single-page app for a 2-player RPG card battle.
+Draft a party of champions, then battle with a 100-card deck of attacks, heals, revives and dirty tricks. The last player with a champion standing wins.
 
-How to run tests
+A browser version of a tabletop card game (full rules in [RULES.md](RULES.md)). It has no build step and no server requirement.
 
-```bash
-npm install
-npm test --prefix "m:/Code/rpg-battle-card-game"
-```
+- **2–4 seats, human or CPU.** Play solo against CPU opponents (Easy / Normal / Hard), pass one device around for hot-seat play with friends, or mix both.
+- **The real rules.** Covers the character draft, left-to-right turns, and *Dodge* and *Counter* as quick actions you play when attacked.
+- **Juicy feedback.** Damage numbers, KO stamps, card showcases, screen shake, synthesized sound effects, a battle log and an end-of-game MVP.
+- **Never lose a game.** Battles auto-save to your browser, and you can undo/redo your moves.
 
-Manual play (in browser)
+## Play
 
-1. Open `index.html` in a browser (double-click or serve the folder with a simple HTTP server).
-2. Draft characters by clicking available characters. Each player picks the configured number.
-3. After the draft completes, the game auto-starts. Use the Play / Skip buttons to play cards.
+Open `index.html` in a modern browser. That's it.
 
-Notes for developers
-
-- The code is modularized into small modules under the project root:
-  - `game-core.js` — deterministic core functions (unit-tested).
-  - `app-state.js` — state and persistence (undo/redo history and localStorage).
-  - `app-ui.js` — UI rendering helpers.
-  - `app-actions.js` — action resolution (card effects, Absorb modal flow).
-  - `app-turns.js` — turn/actor helpers (markCharUsed, endTurn, applyDamage/heal).
-  - `app-modal.js` — modal element & listener helpers.
-  - `app.js` — orchestration and fallback implementations when modules are not loaded.
-
-If you plan to manually test a full game locally, serve the folder (so localStorage works reliably). For example:
+Or serve it locally:
 
 ```bash
-cd m:/Code/rpg-battle-card-game
-python -m http.server 8000
-# then open http://localhost:8000 in a browser
+npm start            # → http://localhost:8000
 ```
-# RPG Battle Card Game
 
-A small, single-page, client-only 2-player RPG-style card battle demo.
+### Controls
 
-This repository contains a lightweight browser implementation of a two-player (same-device) draft-and-battle card game. It's intended for quick playtesting: no server, no build step.
+| | |
+|---|---|
+| Play a card | Click it, then click a highlighted target (or **Play**) |
+| `1`–`9` | Select a card |
+| `Enter` / `Space` | Play the selected card |
+| `S` | Skip the acting character |
+| `Esc` | Cancel |
+| `D` / `C` / `N` | When attacked: Dodge / Counter / take the hit |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
+| `L` · `M` · `?` | Battle log · mute · rules |
 
----
+## Project layout
 
-## Highlights
+```
+index.html          page shell
+css/styles.css      all styling
+js/engine.js        rules engine: pure, deterministic (seeded RNG), runs in Node and the browser
+js/ai.js            CPU opponent: one-step look-ahead using the engine
+js/sound.js         Web Audio sound effects (no asset files)
+js/ui.js            rendering, input, animations, hot-seat, save/undo
+test/               node:test suites: rules, AI, and an end-to-end jsdom game
+scripts/serve.js    tiny static server for `npm start`
+scripts/simulate.js CPU-vs-CPU balance report
+RULES.md            canonical rules + digital-edition clarifications
+```
 
-- Draft characters (players alternate picks).
-- Deck generation from card templates and shuffling.
-- Per-character turn flow (left-to-right). Characters can be KO'd and revived.
-- Implemented card types: Attack, Attack All, Heal, Heal All, Revive, Draw, Discard, Steal, Absorb (multi-donor), Dodge, Counter.
-- Persistence via localStorage with a small persisted undo/redo history (last 5 snapshots).
-- Pure game-core logic split (testable via Node) and a thin browser UI.
+The engine is the single source of truth. `dispatch(state, action)` returns a new state and never mutates its input. Randomness lives in the state, so games replay exactly, undo can't be used to re-roll draws, and the AI can simulate moves safely.
 
----
-
-## Quick start
-
-Open `index.html` in the `rpg-battle-card-game` folder in a modern browser. No server required.
-
-Optional local server (recommended if your browser restricts file:// access):
+## Develop
 
 ```bash
-# serve from the project folder
-python -m http.server 8000
-# then visit http://localhost:8000/rpg-battle-card-game/
+npm install          # only needed for the jsdom UI test
+npm test             # all tests (rules, AI, end-to-end UI)
+npm run test:rules   # engine + AI only, no dependencies
+npm run simulate     # win rates and game length across many CPU games
 ```
 
-## How to play (short)
-
-- Draft: take turns picking characters from the available pool (default 3 picks each).
-- After drafting, the deck is shuffled and each player is dealt 5 cards.
-- On your turn, each active character (left-to-right) may play one card (or skip if truly unable to play).
-- At end of turn players draw according to the rules (draw to 5 or draw 1 if they had >=5).
-
-## Controls
-
-- Play a card by selecting it and then selecting a target if required.
-- Bottom-right controls: `Undo`, `Redo`, `Reset` (Undo/Redo have keyboard shortcuts: Ctrl/Cmd+Z, Ctrl/Cmd+Y).
-- Shortcut: `d` draws 1 card for the current player (debug shortcut).
-
-## Developer notes
-
-- UI files: `index.html`, `styles.css`, `app.js`
-- Pure logic: `game-core.js` (Node), `game-core-browser.js` (exposes `window.gameCore`)
-- Tests: run with Node
-
-```bash
-node test_game_core.js
-node test_absorb.js
-```
-
-## Persistence
-
-- Main snapshot key: `rpg_battle_state_v1`
-- Persisted short history: `rpg_battle_state_v1_history_v1` (keeps last 5 snapshots)
-- Undo/Redo survive reloads for those persisted steps; performing a new action after an undo clears the redo branch.
-
-## Contributing
-
-PRs welcome. Please keep the pure core logic testable and add/update tests if you change game rules.
-
----
-
-Built for quick iteration and playtesting. If you want additional polish (animations, accessibility, more cards, or AI opponents), open an issue or send a PR.
+When you change a rule, update `RULES.md`, `js/engine.js` and `test/engine.test.js` together.
