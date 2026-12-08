@@ -37,6 +37,7 @@
   let redoStack = [];
   const ui = {
     selected: null, // selected card id
+    trading: null, // card ids picked for a trade (discard 2, draw 1), or null
     revealed: null, // hot-seat: which human last confirmed they hold the device
     timer: null,
     modal: null, // { kind, key }
@@ -188,6 +189,7 @@
     history = [];
     redoStack = [];
     ui.selected = null;
+    ui.trading = null;
     ui.revealed = null;
     ui.prevHp = {};
     ui.prevHand = new Set();
@@ -231,6 +233,7 @@
     history = data.history || [];
     redoStack = data.redo || [];
     ui.selected = null;
+    ui.trading = null;
     ui.revealed = null;
     ui.victoryShown = state.phase === "over";
     ui.prevHp = {};
@@ -259,6 +262,7 @@
     }
     state = next;
     ui.selected = null;
+    ui.trading = null;
     save();
     showScreen();
     render();
@@ -303,6 +307,7 @@
   }
   function afterTimeTravel(msg) {
     ui.selected = null;
+    ui.trading = null;
     ui.revealed = null;
     ui.victoryShown = state.phase === "over";
     $("#victory").classList.add("hidden");
@@ -483,6 +488,7 @@
         : `<span class="turn-no">Turn ${state.turn}</span><span class="pcolor p${state.current}">${esc(cur.name)}</span>`;
 
     // with several humans sharing a screen, hands stay hidden while a CPU acts
+    if (ui.trading && !myTurn()) ui.trading = null;
     const hideHand = curtain || (state.phase === "play" && humans().length >= 2 && !deciderIsHuman());
     renderHand(v, hideHand);
     renderControls(act);
@@ -606,12 +612,14 @@
     const sorted = pl.hand.slice();
     hand.innerHTML = "";
     hand.classList.toggle("hidden-hand", hidden);
+    const trading = mine && ui.trading;
     sorted.forEach((card, i) => {
       const el = document.createElement("button");
-      const playable = mine && E.isPlayable(state, card);
+      // while trading, any card can be picked to discard, Dodge and Counter included
+      const playable = mine && (trading ? true : E.isPlayable(state, card));
       const def = E.cardDef(card);
       const reaction = E.TYPE_INFO[def.type].group === "reaction";
-      el.className = `card ${playable ? "playable" : ""} ${ui.selected === card.id ? "selected" : ""} ${!ui.prevHand.has(card.id) && ui.prevHand.size ? "fresh" : ""} ${reaction ? "reaction" : ""}`;
+      el.className = `card ${playable ? "playable" : ""} ${ui.selected === card.id ? "selected" : ""} ${trading && trading.includes(card.id) ? "to-trade" : ""} ${!ui.prevHand.has(card.id) && ui.prevHand.size ? "fresh" : ""} ${reaction ? "reaction" : ""}`;
       el.dataset.id = card.id;
       el.style.setProperty("--i", i);
       el.style.setProperty("--n", sorted.length);
@@ -621,6 +629,7 @@
       } else {
         el.innerHTML = `${cardFace(card, previewActor)}<span class="hotkey">${i < 9 ? i + 1 : ""}</span>`;
         if (!playable && mine) el.title = whyNot(card);
+        if (trading) el.setAttribute("aria-pressed", trading.includes(card.id) ? "true" : "false");
       }
       el.disabled = hidden;
       hand.appendChild(el);
@@ -655,10 +664,13 @@
     const passBtn = $("#btn-pass");
     const playBtn = $("#btn-play");
     const cancelBtn = $("#btn-cancel");
+    const tradeBtn = $("#btn-trade");
     passBtn.classList.add("hidden");
     playBtn.classList.add("hidden");
     cancelBtn.classList.add("hidden");
+    tradeBtn.classList.add("hidden");
     passBtn.classList.remove("pulse");
+    playBtn.disabled = false;
 
     if (state.phase === "over") {
       prompt.innerHTML = "The battle is over.";
@@ -684,8 +696,22 @@
     const actor = E.currentActor(state);
     const hand = state.players[state.current].hand;
     const anyPlayable = hand.some((c) => E.isPlayable(state, c));
+    if (ui.trading) {
+      // Trade mode: pick two cards to discard, then confirm.
+      const n = ui.trading.length;
+      cancelBtn.classList.remove("hidden");
+      playBtn.classList.remove("hidden");
+      playBtn.textContent = "Discard 2, draw 1";
+      playBtn.disabled = n < E.TRADE_COST;
+      prompt.innerHTML =
+        n < E.TRADE_COST
+          ? `<b>Trade:</b> pick ${E.TRADE_COST - n} ${n ? "more card" : "cards"} to discard. You'll draw 1, and ${actor.name} still gets to act.`
+          : `<b>Trade:</b> discard these 2 and draw 1? ${actor.name} still gets to act.`;
+      return;
+    }
     passBtn.classList.remove("hidden");
     passBtn.textContent = `Skip ${actor.name}`;
+    if (E.canTrade(state)) tradeBtn.classList.remove("hidden");
     const sel = selectedCard();
     if (sel) {
       const def = E.cardDef(sel);
@@ -711,7 +737,7 @@
     } else if (anyPlayable) {
       prompt.innerHTML = `<span class="actor-chip" style="--hue:${E.CHAR_BY_KEY[E.currentActor(state).key].hue}">${actor.name}</span> is ready. Choose a card to play, or skip.`;
     } else {
-      prompt.innerHTML = `<span class="actor-chip" style="--hue:${E.CHAR_BY_KEY[actor.key].hue}">${actor.name}</span> has no playable cards.`;
+      prompt.innerHTML = `<span class="actor-chip" style="--hue:${E.CHAR_BY_KEY[actor.key].hue}">${actor.name}</span> has no playable cards.${E.canTrade(state) ? " Skip, or trade 2 cards for a fresh draw." : ""}`;
       passBtn.classList.add("pulse");
     }
   }
@@ -741,6 +767,7 @@
     }
     const card = state.players[state.current].hand.find((c) => c.id === id);
     if (!card) return;
+    if (ui.trading) return toggleTradeCard(id);
     if (!E.isPlayable(state, card)) {
       toast(whyNot(card));
       return;
@@ -781,7 +808,39 @@
     apply({ type: "pass" });
   }
 
+  // The free trade: discard 2 cards, draw 1, any time on your turn.
+  function startTrade() {
+    if (!myTurn() || state.pending || !E.canTrade(state)) return;
+    SFX.play("card");
+    ui.selected = null;
+    ui.trading = [];
+    closeModal();
+    render();
+  }
+
+  function toggleTradeCard(id) {
+    const i = ui.trading.indexOf(id);
+    if (i >= 0) ui.trading.splice(i, 1);
+    else if (ui.trading.length < E.TRADE_COST) ui.trading.push(id);
+    else {
+      toast(`You can only trade ${E.TRADE_COST} cards. Tap one to put it back.`);
+      return;
+    }
+    SFX.play("card");
+    render();
+  }
+
+  function confirmTrade() {
+    if (!ui.trading || ui.trading.length !== E.TRADE_COST) return;
+    apply({ type: "trade", cardIds: ui.trading.slice() });
+  }
+
   function cancelSelection() {
+    if (ui.trading) {
+      ui.trading = null;
+      render();
+      return;
+    }
     if (ui.selected == null) return;
     ui.selected = null;
     closeModal();
@@ -960,14 +1019,15 @@
       <div class="rules">
         <p><b>Goal:</b> be the last player with a champion still standing.</p>
         <ol>
-          <li><b>Draft.</b> Players take turns picking champions: 3 each with 2 players, 2 each with 3 players, 1 each with 4. Whoever picks last goes first.</li>
+          <li><b>Draft.</b> Players take turns picking champions: 3 each with 2 players, 2 each with 3 or 4 players. Whoever picks last goes first.</li>
           <li><b>Deal.</b> The 100-card deck is shuffled and everyone gets 5 cards.</li>
           <li><b>Your turn.</b> Each of your standing champions acts once, from left to right: play one card or skip. <b>STR</b> powers attacks, <b>MAG</b> powers heals, absorbs and revives.</li>
+          <li><b>Trade (free).</b> Any time on your turn, discard 2 cards to draw 1. It doesn't use up a champion's action, and you can do it more than once.</li>
           <li><b>Quick actions.</b> <i>Dodge</i> and <i>Counter</i> can't be played on your turn. When one of your champions is attacked you'll be asked whether to use one.</li>
           <li><b>End of turn.</b> Draw back up to 5 cards, or draw 1 if you already have 5 or more.</li>
           <li><b>KO.</b> A champion at 0 HP is knocked out. They can't act or be healed, only revived.</li>
         </ol>
-        <p class="muted">Keys: <kbd>1</kbd>–<kbd>9</kbd> select a card · <kbd>Enter</kbd> play · <kbd>S</kbd> skip · <kbd>Esc</kbd> cancel · <kbd>D</kbd>/<kbd>C</kbd>/<kbd>N</kbd> react · <kbd>Ctrl+Z</kbd> undo · <kbd>L</kbd> log · <kbd>M</kbd> mute</p>
+        <p class="muted">Keys: <kbd>1</kbd>–<kbd>9</kbd> select a card · <kbd>Enter</kbd> play · <kbd>S</kbd> skip · <kbd>T</kbd> trade 2 for 1 · <kbd>Esc</kbd> cancel · <kbd>D</kbd>/<kbd>C</kbd>/<kbd>N</kbd> react · <kbd>Ctrl+Z</kbd> undo · <kbd>L</kbd> log · <kbd>M</kbd> mute</p>
         <h3>Champions</h3>
         <table class="ref"><thead><tr><th></th><th>HP</th><th>STR</th><th>MAG</th><th>Ability</th></tr></thead><tbody>${charRows}</tbody></table>
         <p class="muted">In 3–4 player games every champion starts with +${E.TUNING.ffaHpBonus} HP.</p>
@@ -1089,6 +1149,10 @@
           else toast(`${state.players[ev.to].name} steals from ${state.players[ev.from].name}.`);
           break;
         }
+        case "trade":
+          SFX.play("card");
+          if (ev.p !== v) toast(`${state.players[ev.p].name} trades ${ev.names.join(" and ")} for a fresh card.`);
+          break;
         case "reshuffle":
           toast("Deck empty — discard pile reshuffled.");
           break;
@@ -1224,6 +1288,14 @@
       if (card) onCardClick(card.id);
       return;
     }
+    if (k === "t") return ui.trading ? cancelSelection() : startTrade();
+    if (ui.trading) {
+      if (k === "enter" || k === " ") {
+        e.preventDefault();
+        confirmTrade();
+      }
+      return;
+    }
     if (k === "s" || k === "p") return pass();
     if (k === "enter" || k === " ") {
       e.preventDefault();
@@ -1265,7 +1337,8 @@
 
     // battle controls
     $("#btn-pass").addEventListener("click", pass);
-    $("#btn-play").addEventListener("click", () => playSelected());
+    $("#btn-play").addEventListener("click", () => (ui.trading ? confirmTrade() : playSelected()));
+    $("#btn-trade").addEventListener("click", startTrade);
     $("#btn-cancel").addEventListener("click", cancelSelection);
     $("#btn-reveal").addEventListener("click", reveal);
 
@@ -1332,6 +1405,7 @@
       history = [];
       redoStack = [];
       ui.selected = null;
+      ui.trading = null;
       ui.revealed = null;
       ui.victoryShown = s.phase === "over";
       closeModal();

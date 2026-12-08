@@ -169,12 +169,38 @@
     return { type: "react", choice: "none" };
   }
 
+  /**
+   * The free trade (discard 2, draw 1). The AI can't see the deck, so it doesn't
+   * look ahead: it trades only when the acting champion has nothing to play,
+   * giving up its two least useful cards, and never a Dodge or Counter.
+   */
+  function chooseTrade(s, all) {
+    if (!E.canTrade(s) || all.length > 1) return null;
+    const pl = s.players[s.current];
+    const standing = pl.chars.filter((c) => !c.isKO);
+    const enemies = E.opponents(s, s.current).reduce(
+      (a, o) => a + s.players[o].chars.filter((c) => !c.isKO).length,
+      0,
+    );
+    const worst = pl.hand
+      .filter((c) => E.TYPE_INFO[E.cardDef(c).type].group !== "reaction")
+      .map((c) => ({ c, v: cardValue(E.cardDef(c), standing, enemies) }))
+      .sort((a, b) => a.v - b.v)
+      .slice(0, E.TRADE_COST);
+    if (worst.length < E.TRADE_COST) return null;
+    return { type: "trade", cardIds: worst.map((w) => w.c.id) };
+  }
+
   function choosePlay(s) {
     const me = s.current;
     const diff = s.players[me].difficulty || "normal";
     const noise = NOISE[diff] != null ? NOISE[diff] : NOISE.normal;
     const rng = rngFor(s);
     const all = candidates(s);
+    if (diff !== "easy") {
+      const trade = chooseTrade(s, all);
+      if (trade) return trade;
+    }
     // Easy CPUs blunder now and then: a random (non-pass) move.
     if (diff === "easy" && all.length > 1 && rng() < 0.35) {
       return all[1 + Math.floor(rng() * (all.length - 1))];
@@ -202,5 +228,5 @@
     return choosePlay(s);
   }
 
-  return { chooseAction, evaluate, candidates, absorbPlan };
+  return { chooseAction, evaluate, candidates, absorbPlan, chooseTrade };
 });

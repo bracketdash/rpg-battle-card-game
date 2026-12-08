@@ -941,6 +941,14 @@ body[data-phase="setup"] #btn-log {
   transform: translateY(-22px) scale(1.07);
   z-index: 3;
 }
+/* Picked to discard in a trade: lifted, with a red edge. */
+.card.to-trade {
+  transform: translateY(-22px) scale(1.07);
+  z-index: 3;
+}
+.card.to-trade .card-inner {
+  box-shadow: 0 0 0 3px var(--red), 0 14px 30px rgba(239, 91, 91, 0.4);
+}
 .card.selected .card-inner {
   box-shadow: 0 0 0 3px var(--gold), 0 14px 30px rgba(246, 196, 83, 0.4);
 }

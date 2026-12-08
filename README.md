@@ -7,6 +7,7 @@ A browser version of a tabletop card game (full rules in [RULES.md](RULES.md)). 
 - **2–4 seats, human or CPU.** Play solo against CPU opponents (Easy / Normal / Hard), pass one device around for hot-seat play with friends, or mix both.
 - **Eight champions, eight abilities.** Sera forces enemies to fight through her, Anya's arrows can't be dodged, Thorne gets stronger as he bleeds, and so on. Every champion wins 47–52% of simulated duels.
 - **The real rules.** Covers the character draft, left-to-right turns, and *Dodge* and *Counter* as quick actions you play when attacked.
+- **No dead hands.** On your turn you can trade 2 cards for 1 from the deck as often as you like, without using up a champion's action.
 - **Juicy feedback.** Damage numbers, KO stamps, card showcases, screen shake, synthesized sound effects, a battle log and an end-of-game MVP.
 - **Never lose a game.** Battles auto-save to your browser, and you can undo/redo your moves.
 
@@ -28,6 +29,7 @@ npm start            # → http://localhost:8000
 | `1`–`9` | Select a card |
 | `Enter` / `Space` | Play the selected card |
 | `S` | Skip the acting character |
+| `T` | Trade: pick 2 cards to discard, then `Enter` to draw 1 (free, any time on your turn) |
 | `Esc` | Cancel |
 | `D` / `C` / `N` | When attacked: Dodge / Counter / take the hit |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |

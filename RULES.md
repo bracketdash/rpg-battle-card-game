@@ -27,6 +27,8 @@ When a character would drop below 1 HP, they are considered to have been knocked
 
 For each of your active characters, from left to right, you may have them take one action by playing a card from your hand (other than a Quick Action card, which you may use during other people’s turns). After you have exhausted your actions, you may draw back up to a 5-card hand, or draw 1. This ends your turn and it passes to the next player.
 
+**Free action: Trade.** At any time during your turn, you may discard 2 cards from your hand to draw 1 from the deck. This doesn't count as one of your characters' actions, and you may do it more than once a turn. It helps when you're stuck with a hand you can't use.
+
 ### Action Cards
 
 These 100 cards comprise the possible actions your characters may take during battle. Once all players have completed their character draft, shuffle these and deal 5 cards to each player, then place the rest of the cards facedown as the draw deck, with space next to it for a discard pile.
@@ -82,6 +84,7 @@ These rules are canonical and drive `js/engine.js`. Where the table-top text lea
 - **Quick actions.** Dodge and Counter can't be played on your own turn. When one of your characters is targeted by an attack and you hold one, you're asked whether to use it. *Attack All* asks separately for each character it hits.
   - *Dodge*: that character takes no damage.
   - *Counter*: the attacker takes the damage instead. A counter can't be dodged or countered.
+- **Trade.** Pick any 2 cards (Dodge and Counter included), then draw 1. You can trade before, between or after your characters' actions, as often as you hold 2 cards, but not while an attack is waiting for someone's reaction. The new card is drawn before the 2 traded cards go on the discard pile, so a reshuffle can't hand them straight back. CPU players trade when their acting character has nothing to play, giving up their two least useful cards (never a Dodge or Counter); Easy CPUs don't trade.
 - **End of turn.** If you have fewer than 5 cards, draw back up to 5; otherwise draw 1.
 - **Empty deck.** The discard pile is shuffled to form a new deck.
 - **Elimination.** When all of a player's characters are KO'd, that player is out and their hand is discarded. The last player with a standing character wins.

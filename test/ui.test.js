@@ -8,6 +8,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { JSDOM } = require("jsdom");
+const { battle } = require("./helpers");
 
 const ROOT = path.join(__dirname, "..");
 const SCRIPTS = ["js/engine.js", "js/ai.js", "js/sound.js", "js/ui.js"];
@@ -50,6 +51,16 @@ function humanStep(window) {
   }
   const absorbOk = $('#modal [data-act="ok"]');
   if (absorbOk && !$("#modal").classList.contains("hidden")) {
+    if (absorbOk.disabled) {
+      // The suggested amounts are all 0 (it would KO the actor): take some on, or back out and skip.
+      const plus = $("#modal .absorb-row .plus:not([disabled])");
+      if (plus) plus.click();
+      else {
+        $('#modal [data-act="cancel"]').click();
+        $("#btn-pass").click();
+      }
+      return true;
+    }
     absorbOk.click();
     return true;
   }
@@ -160,4 +171,61 @@ test("a saved battle resumes on reload", async () => {
   assert.equal(second.RBC.app.state.players[0].chars.length, 1);
   assert.equal(second.document.querySelector("#screen-draft").classList.contains("hidden"), false);
   second.close();
+});
+
+test("trade through the DOM: pick 2 cards, confirm, draw 1, champion still acts", { timeout: 30000 }, async () => {
+  const window = boot();
+  const $ = (q) => window.document.querySelector(q);
+  const app = window.RBC.app;
+  // A human-vs-CPU battle, human to move, with a hand of known cards.
+  const s = battle({
+    hands: [["heal1", "revive1", "dodge", "attack1"], []],
+    players: [{ name: "Me", kind: "human" }, { name: "Bot", kind: "cpu", difficulty: "normal" }],
+  });
+  app.load(s);
+
+  const tradeBtn = $("#btn-trade");
+  assert.equal(tradeBtn.classList.contains("hidden"), false, "Trade button shows on your turn");
+  tradeBtn.click();
+  assert.match($("#prompt").textContent, /pick 2 cards to discard/);
+  assert.equal($("#btn-play").textContent, "Discard 2, draw 1");
+  assert.equal($("#btn-play").disabled, true, "can't confirm before picking 2");
+  assert.equal($("#btn-pass").classList.contains("hidden"), true, "Skip is hidden while trading");
+
+  const hand = () => [...window.document.querySelectorAll("#hand .card")];
+  const byKey = (key) => hand().find((el) => app.state.players[0].hand.find((c) => c.id === Number(el.dataset.id)).key === key);
+  const dodgeId = Number(byKey("dodge").dataset.id);
+  const healId = Number(byKey("heal1").dataset.id);
+  assert.ok(byKey("dodge").classList.contains("playable"), "Dodge can be picked for a trade");
+  byKey("dodge").click();
+  byKey("heal1").click();
+  assert.equal(window.document.querySelectorAll("#hand .card.to-trade").length, 2);
+  byKey("revive1").click(); // a third is refused
+  assert.equal(window.document.querySelectorAll("#hand .card.to-trade").length, 2);
+  byKey("heal1").click(); // put one back
+  assert.equal(window.document.querySelectorAll("#hand .card.to-trade").length, 1);
+  byKey("revive1").click();
+  assert.equal($("#btn-play").disabled, false);
+  const reviveId = s.players[0].hand.find((c) => c.key === "revive1").id;
+  $("#btn-play").click();
+
+  const after = app.state;
+  assert.equal(after.players[0].hand.length, 3, "4 - 2 + 1");
+  assert.ok(!after.players[0].hand.some((c) => c.id === dodgeId || c.id === reviveId));
+  assert.ok(after.players[0].hand.some((c) => c.id === healId), "the card put back stays");
+  assert.equal(after.current, 0);
+  assert.equal(after.actor, 0, "Vex still acts");
+  assert.equal(window.document.querySelectorAll("#hand .card.to-trade").length, 0, "trade mode is over");
+  assert.equal($("#btn-pass").classList.contains("hidden"), false);
+
+  // Undo puts the cards back.
+  app.undo();
+  assert.equal(app.state.players[0].hand.length, 4);
+
+  // Keyboard: T starts a trade, Esc cancels it.
+  window.document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "t" }));
+  assert.match($("#prompt").textContent, /Trade/);
+  window.document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+  assert.doesNotMatch($("#prompt").textContent, /Trade:/);
+  assert.equal(tradeBtn.classList.contains("hidden"), false);
 });

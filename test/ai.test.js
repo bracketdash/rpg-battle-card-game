@@ -77,3 +77,30 @@ test("CPU absorb plan never knocks out its own actor", () => {
   const total = plan.reduce((a, d) => a + d.amt, 0);
   assert.ok(total <= 4 && total > 0);
 });
+
+test("CPU trades its two weakest cards when its champion can't play anything", () => {
+  const s = battle({ hands: [["heal1", "revive1", "dodge"], []] });
+  s.players[0].kind = "cpu";
+  s.players[0].difficulty = "hard";
+  const action = AI.chooseAction(s);
+  assert.equal(action.type, "trade");
+  assert.deepEqual(new Set(action.cardIds), new Set([cardIn(s, 0, "heal1"), cardIn(s, 0, "revive1")]), "keeps the Dodge");
+  const next = E.dispatch(s, action);
+  assert.equal(next.players[0].hand.length, 2);
+  assert.equal(next.actor, 0, "the champion still gets to act");
+});
+
+test("CPU doesn't trade when it has something to play, or on Easy", () => {
+  const s = battle({ hands: [["attack1", "heal1", "revive1"], []] });
+  s.players[0].difficulty = "hard";
+  assert.notEqual(AI.chooseAction(s).type, "trade");
+  const stuck = battle({ hands: [["heal1", "revive1"], []] });
+  stuck.players[0].difficulty = "easy";
+  assert.notEqual(AI.chooseAction(stuck).type, "trade");
+});
+
+test("CPU never trades away Dodge or Counter", () => {
+  const s = battle({ hands: [["dodge", "counter", "heal1"], []] });
+  s.players[0].difficulty = "hard";
+  assert.notEqual(AI.chooseAction(s).type, "trade", "only one card it would give up");
+});

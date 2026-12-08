@@ -116,6 +116,8 @@
   };
 
   const HAND_SIZE = 5;
+  // Free action: discard this many cards from your hand to draw one.
+  const TRADE_COST = 2;
   const LOG_LIMIT = 250;
 
   function describe(def) {
@@ -596,6 +598,16 @@
     }
   }
 
+  /**
+   * Can the current player trade right now? A trade is a free action: any time
+   * during your own turn (not while an attack waits on a reaction), as often as
+   * you like, as long as you hold two cards and there's a card left to draw.
+   */
+  function canTrade(s) {
+    if (s.phase !== "play" || s.pending || s.actor == null) return false;
+    return s.players[s.current].hand.length >= TRADE_COST && s.deck.length + s.discard.length > 0;
+  }
+
   // ----------------------------------------------------------- dispatch ---
 
   function fail(msg) {
@@ -608,6 +620,7 @@
    *   { type: 'play', cardId, target, donors } current actor plays a card
    *   { type: 'pass' }                         current actor skips
    *   { type: 'react', choice }                'dodge' | 'counter' | 'none'
+   *   { type: 'trade', cardIds: [a, b] }       free action: discard 2, draw 1
    * opts.noReactions resolves attacks as if no one held a quick action
    * (used by the AI to look ahead).
    */
@@ -626,6 +639,9 @@
         break;
       case "react":
         doReact(s, action, opts);
+        break;
+      case "trade":
+        doTrade(s, action);
         break;
       default:
         fail(`Unknown action ${action.type}`);
@@ -662,6 +678,24 @@
     log(s, `${actor.name} holds position.`, "pass");
     emit(s, { type: "pass", p: s.current, c: s.actor });
     finishAction(s);
+  }
+
+  function doTrade(s, action) {
+    if (s.phase !== "play" || s.pending || s.actor == null) fail("You can only trade on your own turn");
+    const ids = action.cardIds || [];
+    if (ids.length !== TRADE_COST || new Set(ids).size !== TRADE_COST)
+      fail(`Choose ${TRADE_COST} different cards to discard`);
+    if (!canTrade(s)) fail("There's nothing to draw");
+    const me = s.current;
+    const pl = s.players[me];
+    const traded = ids.map((id) => takeFromHand(s, me, id));
+    // Draw before the traded cards hit the discard pile, so a reshuffle can't hand them straight back.
+    drawCards(s, me, 1);
+    s.discard.push(...traded);
+    const names = traded.map((c) => cardDef(c).name);
+    log(s, `${pl.name} discards ${names.join(" and ")} to draw a card.`, "draw");
+    emit(s, { type: "trade", p: me, names });
+    // A trade doesn't use up the acting champion's action, so s.actor stays put.
   }
 
   function takeFromHand(s, p, cardId) {
@@ -838,6 +872,7 @@
     CHAR_BY_KEY,
     TYPE_INFO,
     HAND_SIZE,
+    TRADE_COST,
     TUNING,
     ABILITIES,
     effStat,
@@ -855,6 +890,7 @@
     dispatch,
     targetsFor,
     isPlayable,
+    canTrade,
     currentActor,
     whoseDecision,
     drafter,

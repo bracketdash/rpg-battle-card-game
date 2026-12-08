@@ -306,6 +306,101 @@ test("dispatch never mutates the input state", () => {
   assert.equal(JSON.stringify(s), snapshot);
 });
 
+// ------------------------------------------------------ free trade ---
+
+test("trade: discard 2, draw 1, and the acting champion still acts", () => {
+  let s = battle({ hands: [["heal1", "revive1", "attack1"], []] });
+  const ids = [cardIn(s, 0, "heal1"), cardIn(s, 0, "revive1")];
+  const top = s.deck[s.deck.length - 1];
+  const discardBefore = s.discard.length;
+  s = E.dispatch(s, { type: "trade", cardIds: ids });
+  const hand = s.players[0].hand;
+  assert.equal(hand.length, 2, "3 cards - 2 + 1");
+  assert.ok(hand.some((c) => c.id === top.id), "drew the top card of the deck");
+  assert.ok(!hand.some((c) => ids.includes(c.id)), "the traded cards left the hand");
+  assert.deepEqual(s.discard.slice(-2).map((c) => c.id), ids, "both went to the discard pile");
+  assert.equal(s.discard.length, discardBefore + 2);
+  assert.equal(s.current, 0, "still player 1's turn");
+  assert.equal(s.actor, 0, "Vex hasn't used her action");
+  assert.equal(E.cardCount(s), 100);
+  assert.ok(s.events.some((e) => e.type === "trade" && e.p === 0 && e.names.join() === "Heal,Revive"));
+  assert.match(s.log[s.log.length - 1].text, /discards Heal and Revive to draw a card/);
+});
+
+test("trade: can be done more than once, and between actions", () => {
+  let s = battle({ hands: [["dodge", "counter", "heal1", "heal2", "revive1"], []] });
+  s = E.dispatch(s, { type: "trade", cardIds: [cardIn(s, 0, "dodge"), cardIn(s, 0, "counter")] });
+  assert.equal(s.players[0].hand.length, 4, "Dodge and Counter can be traded too");
+  s = E.dispatch(s, { type: "pass" });
+  assert.equal(s.actor, 1);
+  s = E.dispatch(s, { type: "trade", cardIds: [cardIn(s, 0, "heal1"), cardIn(s, 0, "heal2")] });
+  assert.equal(s.players[0].hand.length, 3);
+  assert.equal(s.actor, 1, "Kalen still to act");
+  assert.equal(E.cardCount(s), 100);
+});
+
+test("trade: end-of-turn draw still fills the hand back up", () => {
+  let s = battle({ hands: [["heal1", "heal2", "revive1", "revive2", "absorb1"], []] });
+  s = E.dispatch(s, { type: "trade", cardIds: [cardIn(s, 0, "heal1"), cardIn(s, 0, "heal2")] });
+  for (let i = 0; i < 3; i++) s = E.dispatch(s, { type: "pass" });
+  assert.equal(s.current, 1);
+  assert.equal(s.players[0].hand.length, 5);
+});
+
+test("trade: needs two different cards from your own hand", () => {
+  const s = battle({ hands: [["heal1", "heal2"], ["attack1", "attack2"]] });
+  const a = cardIn(s, 0, "heal1");
+  assert.throws(() => E.dispatch(s, { type: "trade", cardIds: [a] }), /2 different cards/);
+  assert.throws(() => E.dispatch(s, { type: "trade", cardIds: [a, a] }), /2 different cards/);
+  assert.throws(() => E.dispatch(s, { type: "trade", cardIds: [a, cardIn(s, 0, "heal2"), 99999] }), /2 different cards/);
+  assert.throws(() => E.dispatch(s, { type: "trade", cardIds: [a, cardIn(s, 1, "attack1")] }), /not in hand/);
+});
+
+test("trade: only on your own turn, and not while an attack waits for a reaction", () => {
+  let s = battle({ hands: [["attack3", "heal1"], ["dodge", "attack1"]] });
+  const one = E.canTrade(s);
+  assert.equal(one, true);
+  s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "attack3"), target: { p: 1, c: 0 } });
+  assert.ok(s.pending && s.pending.awaiting, "P2 is asked to react");
+  assert.equal(E.canTrade(s), false);
+  assert.throws(() => E.dispatch(s, { type: "trade", cardIds: [cardIn(s, 1, "dodge"), cardIn(s, 1, "attack1")] }), /own turn/);
+  const draft = E.createGame({ seed: 3 });
+  assert.equal(E.canTrade(draft), false);
+  assert.throws(() => E.dispatch(draft, { type: "trade", cardIds: [1, 2] }), /own turn/);
+});
+
+test("trade: not with fewer than 2 cards", () => {
+  const s = battle({ hands: [["heal1"], []] });
+  assert.equal(E.canTrade(s), false);
+});
+
+test("trade: reshuffles an empty deck, but never draws back the traded cards", () => {
+  let s = battle({ hands: [["heal1", "heal2"], []] });
+  s.discard.push(...s.deck.splice(0));
+  const ids = [cardIn(s, 0, "heal1"), cardIn(s, 0, "heal2")];
+  s = E.dispatch(s, { type: "trade", cardIds: ids });
+  assert.ok(s.events.some((e) => e.type === "reshuffle"));
+  assert.equal(s.players[0].hand.length, 1);
+  assert.ok(!ids.includes(s.players[0].hand[0].id));
+  assert.deepEqual(s.discard.map((c) => c.id), ids, "the traded cards start the new discard pile");
+  assert.equal(E.cardCount(s), 100);
+});
+
+test("trade: nothing left to draw means no trade", () => {
+  const s = battle({ hands: [["heal1", "heal2"], []] });
+  // Park every other card in player 2's hand so deck and discard are empty.
+  s.players[1].hand.push(...s.deck.splice(0), ...s.discard.splice(0));
+  assert.equal(E.canTrade(s), false);
+  assert.throws(() => E.dispatch(s, { type: "trade", cardIds: s.players[0].hand.map((c) => c.id) }), /nothing to draw/);
+});
+
+test("trade: doesn't mutate the input state", () => {
+  const s = battle({ hands: [["heal1", "heal2"], []] });
+  const snapshot = JSON.stringify(s);
+  E.dispatch(s, { type: "trade", cardIds: s.players[0].hand.map((c) => c.id) });
+  assert.equal(JSON.stringify(s), snapshot);
+});
+
 // --------------------------------------------------------- abilities ---
 
 test("Guardian: single-target attacks must hit Sera, who blocks 2 per hit in duels", () => {
