@@ -9,7 +9,8 @@ A browser version of a tabletop card game (full rules in [RULES.md](RULES.md)). 
 - **The real rules.** Covers the character draft, left-to-right turns, and *Dodge* and *Counter* as quick actions you play when attacked.
 - **No dead hands.** On your turn you can trade 2 cards for 1 from the deck as often as you like, without using up a champion's action.
 - **Juicy feedback.** Damage numbers, KO stamps, card showcases, screen shake, synthesized sound effects, a battle log and an end-of-game MVP.
-- **Never lose a game.** Battles auto-save to your browser, and you can undo/redo your moves.
+- **Never lose a game.** Battles auto-save to your browser (pick them up with Continue on the title screen), and you can undo/redo your moves.
+- **One look with Michael's other games.** Built on the shared [Hatch Games design system](https://github.com/bracketdash/hatch-games-design): the same title screen, setup, top bar, menu, settings and windows. Desktop first, and works on a phone.
 
 ## Play
 
@@ -30,16 +31,17 @@ npm start            # → http://localhost:8000
 | `Enter` / `Space` | Play the selected card |
 | `S` | Skip the acting character |
 | `T` | Trade: pick 2 cards to discard, then `Enter` to draw 1 (free, any time on your turn) |
-| `Esc` | Cancel |
+| `Esc` | Close a window or the log, cancel, or open the menu |
 | `D` / `C` / `N` | When attacked: Dodge / Counter / take the hit |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
-| `L` · `M` · `?` | Battle log · mute · rules |
+| `L` · `M` · `?` | Battle log · sound on or off · how to play (computer speed is in Settings) |
 
 ## Project layout
 
 ```
 index.html          page shell
-css/styles.css      all styling
+hg/                 the Hatch Games design system (copied in; don't edit here)
+css/styles.css      the game's own styling, on top of hg/hatch-games.css
 js/engine.js        rules engine: pure, deterministic (seeded RNG), runs in Node and the browser
 js/ai.js            CPU opponent: one-step look-ahead using the engine
 js/sound.js         Web Audio sound effects (no asset files)

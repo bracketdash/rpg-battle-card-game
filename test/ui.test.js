@@ -11,7 +11,7 @@ const { JSDOM } = require("jsdom");
 const { battle } = require("./helpers");
 
 const ROOT = path.join(__dirname, "..");
-const SCRIPTS = ["js/engine.js", "js/ai.js", "js/sound.js", "js/ui.js"];
+const SCRIPTS = ["hg/hatch-games.js", "js/engine.js", "js/ai.js", "js/sound.js", "js/ui.js"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function boot(preset) {
@@ -83,10 +83,14 @@ function humanStep(window) {
   return true;
 }
 
-test("setup screen → draft → full battle through the DOM → victory screen", { timeout: 120000 }, async () => {
+test("title → setup → draft → full battle through the DOM → results", { timeout: 120000 }, async () => {
   const window = boot();
   const $ = (s) => window.document.querySelector(s);
-  assert.equal($("#screen-setup").classList.contains("hidden"), false, "starts on the menu");
+  assert.equal($("#screen-title").classList.contains("hidden"), false, "starts on the title screen");
+  assert.equal($("#screen-setup").classList.contains("hidden"), true);
+  assert.ok($("#btn-continue").classList.contains("hidden"), "nothing to continue yet");
+  $("#btn-new").click();
+  assert.equal($("#screen-setup").classList.contains("hidden"), false, "New game opens the setup screen");
   assert.equal(window.document.querySelectorAll(".seat").length, 2);
 
   $("#btn-start").click();
@@ -161,12 +165,17 @@ test("selecting a card highlights valid targets (Guardian applies); undo restore
 
 test("a saved battle resumes on reload", async () => {
   const first = boot();
+  first.document.querySelector("#btn-new").click();
   first.document.querySelector("#btn-start").click();
   first.document.querySelector(".draft-card.pickable").click();
   const saved = first.localStorage.getItem("rbc_save_v2");
   first.close();
 
   const second = boot((w) => w.localStorage.setItem("rbc_save_v2", saved));
+  assert.equal(second.RBC.app.state, null, "opens on the title screen");
+  assert.equal(second.document.querySelector("#btn-continue").classList.contains("hidden"), false, "with Continue offered");
+  assert.match(second.document.querySelector("#continue-desc").textContent, /Drafting · Hero vs Rival/);
+  second.document.querySelector("#btn-continue").click();
   assert.equal(second.RBC.app.state.phase, "draft");
   assert.equal(second.RBC.app.state.players[0].chars.length, 1);
   assert.equal(second.document.querySelector("#screen-draft").classList.contains("hidden"), false);
@@ -228,4 +237,60 @@ test("trade through the DOM: pick 2 cards, confirm, draw 1, champion still acts"
   window.document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
   assert.doesNotMatch($("#prompt").textContent, /Trade:/);
   assert.equal(tradeBtn.classList.contains("hidden"), false);
+});
+
+test("the design system's frame: top bar, menu, settings and keys", () => {
+  const window = boot();
+  const $ = (q) => window.document.querySelector(q);
+  const $$ = (q) => [...window.document.querySelectorAll(q)];
+  const key = (k) => window.document.dispatchEvent(new window.KeyboardEvent("keydown", { key: k }));
+  assert.equal(window.HG.version, "1.0.0", "hg/hatch-games.js is loaded");
+  assert.ok($('#btn-menu svg use[href="#hg-i-menu"]'), "buttons get their icons");
+  assert.deepEqual(
+    $$(".hg-menu > button").map((b) => b.id),
+    ["btn-continue", "btn-new", "btn-how", "btn-title-settings"],
+  );
+
+  window.RBC.app.load(battle({ players: [{ name: "Me", kind: "human" }, { name: "Bot", kind: "cpu", difficulty: "normal" }] }));
+  assert.equal($("#screen-game").classList.contains("hidden"), false);
+  assert.deepEqual($$(".hg-topbar-start > *").map((el) => el.id || el.className), ["btn-menu", "hg-brand"]);
+  assert.deepEqual(
+    $$(".hg-topbar-end > *").map((el) => el.id || el.className),
+    ["btn-undo", "btn-redo", "hg-topbar-sep", "btn-sound", "btn-log", "btn-rules", "btn-settings"],
+  );
+  assert.match($("#topbar-status").textContent, /Turn \d+ · Me/);
+
+  // Esc with nothing selected opens the Menu, in the shared order.
+  key("Escape");
+  assert.equal($("#modal").classList.contains("hidden"), false);
+  assert.deepEqual(
+    $$("#modal .hg-menu-list > button").map((b) => b.textContent.trim().split(" (")[0]),
+    ["Resume", "How to play", "Battle log", "Settings", "Restart game", "Main menu"],
+  );
+  $('#modal [data-act="settings"]').click();
+  assert.match($("#modal-card").textContent, /Computer speed/);
+  $('[data-set="speed"][data-val="1"]').click();
+  assert.equal(window.localStorage.getItem("rbc_speed"), "1");
+  $('#modal [data-act="menu-back"]').click();
+  assert.match($("#modal-card").textContent, /Resume/, "Done goes back to the Menu it came from");
+  key("Escape");
+  assert.equal($("#modal").classList.contains("hidden"), true);
+
+  // Sound: the top bar button swaps its icon.
+  $("#btn-sound").click();
+  assert.equal($("#btn-sound").getAttribute("aria-pressed"), "true", "the test starts muted, so a click turns it on");
+  assert.ok($('#btn-sound use[href="#hg-i-sound-on"]'));
+
+  // How to play opens on ?, and closes on Esc.
+  key("?");
+  assert.match($("#modal-card").textContent, /How to play/);
+  key("Escape");
+  assert.equal($("#modal").classList.contains("hidden"), true);
+
+  // Main menu goes back to the title, with Continue offered.
+  key("Escape");
+  $('#modal [data-act="main-menu"]').click();
+  assert.equal($("#screen-title").classList.contains("hidden"), false);
+  assert.equal($("#btn-continue").classList.contains("hidden"), false);
+  assert.equal($("#btn-new").classList.contains("hg-btn--primary"), false, "only Continue is gold");
 });
