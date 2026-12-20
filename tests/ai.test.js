@@ -1,7 +1,8 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const E = require("../js/engine.js");
-const AI = require("../js/ai.js");
+// RPG Battle Card Game: tests for the AI. Run with: npm test, or node tests/ai.test.js (or npm test).
+const assert = require("assert").strict;
+const { check: test, done } = require("./check.js").suite();
+const E = require("../engine.js");
+const AI = require("../ai.js");
 const { battle, cardIn } = require("./helpers.js");
 
 function playOut(players, seed, maxSteps = 6000) {
@@ -104,3 +105,5 @@ test("CPU never trades away Dodge or Counter", () => {
   s.players[0].difficulty = "hard";
   assert.notEqual(AI.chooseAction(s).type, "trade", "only one card it would give up");
 });
+
+done();

@@ -1,4 +1,5 @@
-const E = require("../js/engine.js");
+// RPG Battle Card Game: a game set up just so, for the tests.
+const E = require("../engine.js");
 
 let nextId = 1000;
 /** A card object for the given key (ids outside the real deck range). */

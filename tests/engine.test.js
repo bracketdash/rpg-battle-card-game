@@ -1,5 +1,6 @@
-const test = require("node:test");
-const assert = require("node:assert/strict");
+// RPG Battle Card Game: tests for the rules. Run with: npm test, or node tests/engine.test.js (or npm test).
+const assert = require("assert").strict;
+const { check: test, done } = require("./check.js").suite();
 const { E, battle, cardIn } = require("./helpers.js");
 
 // Default teams (see helpers.js):
@@ -9,14 +10,20 @@ const hp = (s, p, c) => s.players[p].chars[c].hp;
 
 // ------------------------------------------------------------- data ---
 
-test("deck matches RULES.md: 100 cards with the listed quantities", () => {
+// The original's 100 cards, with five Revives and three Heals traded for attacks (fewer hands with nothing to attack with).
+test("deck: 100 cards with the listed quantities", () => {
   const total = E.CARDS.reduce((a, c) => a + c.count, 0);
   assert.equal(total, 100);
   const byName = Object.fromEntries(E.CARDS.map((c) => [c.name, c.count]));
-  assert.equal(byName["Attack"], 13);
+  assert.equal(byName["Attack"], 17);
+  assert.equal(byName["Attack II"], 13);
+  assert.equal(byName["Heal"], 3);
+  assert.equal(byName["Heal II"], 2);
+  assert.equal(byName["Attack III"], 9);
   assert.equal(byName["Dodge"], 7);
   assert.equal(byName["Counter"], 3);
-  assert.equal(byName["Revive"], 7);
+  assert.equal(byName["Revive"], 4);
+  assert.equal(byName["Revive II"], 1);
 });
 
 test("champions match RULES.md", () => {
@@ -488,3 +495,5 @@ test("Berserk: Thorne gains +2 STR at half HP or less", () => {
   assert.equal(E.isBerserk(thorne), true);
   assert.equal(E.cardPower(atk, thorne), 5);
 });
+
+done();

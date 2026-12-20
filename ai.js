@@ -1,35 +1,26 @@
 /*
- * RPG Battle Card Game — CPU opponent.
+ * RPG Battle Card Game: the AI.
  *
  * Looks one action ahead using the engine itself (with reactions switched off,
  * since it can't see other hands) and scores the outcome. It only ever reads
  * its own hand plus public information.
  */
 (function (root, factory) {
-  const mod = factory(
-    typeof module === "object" && module.exports ? require("./engine.js") : root.RBC.engine,
-  );
+  const node = typeof module === "object" && module.exports;
+  const mod = factory(node ? require("./engine.js") : root.RBC.engine, node ? require("playset/utils").random : root.Playset.random);
   if (typeof module === "object" && module.exports) module.exports = mod;
   else root.RBC.ai = mod;
-})(typeof self !== "undefined" ? self : this, function (E) {
+})(typeof self !== "undefined" ? self : this, function (E, Random) {
   "use strict";
 
   const LEADER_BIAS = 0.5;
   const NOISE = { easy: 6, normal: 1.5, hard: 0 };
 
-  // Tiny independent RNG so the AI never disturbs the game's seeded RNG.
-  function makeRng(seed) {
-    let a = seed >>> 0;
-    return function () {
-      a = (a + 0x6d2b79f5) >>> 0;
-      let t = a;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
+  // Its own random numbers, so the AI never disturbs the game's.
   function rngFor(s) {
-    return makeRng((s.rng ^ (s.turn * 2654435761) ^ (s.picksMade * 97)) >>> 0);
+    const next = Random.seeded(((s.rng ^ (s.turn * 2654435761) ^ (s.picksMade * 97)) >>> 0) % 2147483646 + 1);
+    next();
+    return next;
   }
 
   // Low HP is worth more per point: it is the difference between standing and KO.

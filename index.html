@@ -1,193 +1,100 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>RPG Battle Card Game</title>
-    <meta name="description" content="Draft a party of champions and battle with action cards. Play against the computer or friends on one device." />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>" />
-    <meta name="theme-color" content="#0b0f1d" />
-    <link rel="stylesheet" href="hg/hatch-games.css" />
-    <link rel="stylesheet" href="css/styles.css" />
+    <meta name="description" content="A fantasy card battle for two: draft three champions each, then play attack, heal and trick cards until one party is knocked out, against a friend or the AI." />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/playset@1/playset.css" />
+    <link rel="stylesheet" href="styles.css" />
+    <script>try { document.documentElement.dataset.psTheme = localStorage.getItem("ps-theme") || "auto"; } catch (e) { document.documentElement.dataset.psTheme = "auto"; }</script>
+    <meta name="theme-color" content="#28343f" />
   </head>
-  <body class="hg-table-bg">
-    <!-- Title: the main menu -->
-    <section id="screen-title" class="hg-title">
-      <div class="hg-title-words">
-        <div>
-          <h1 class="hg-logo">RPG Battle <em>Card Game</em></h1>
-          <p class="hg-tagline">Draft · Play your cards · Last one standing</p>
-        </div>
-        <nav class="hg-menu" aria-label="Main menu">
-          <button id="btn-continue" class="hg-btn hg-btn--primary hg-btn--lg hidden" data-hg-icon="play">
-            <span class="hg-btn-text"><span>Continue</span><span id="continue-desc" class="hg-btn-sub"></span></span>
-          </button>
-          <button id="btn-new" class="hg-btn hg-btn--lg" data-hg-icon="plus">New game</button>
-          <button id="btn-how" class="hg-btn hg-btn--ghost" data-hg-icon="book">How to play</button>
-          <button id="btn-title-settings" class="hg-btn hg-btn--ghost" data-hg-icon="settings">Settings</button>
-        </nav>
-      </div>
-      <div class="hg-title-art" aria-hidden="true">
-        <div class="hero-cards">
-          <div class="hero-card c1">⚔</div>
-          <div class="hero-card c2">✚</div>
-          <div class="hero-card c3">✦</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Setup: who plays -->
-    <section id="screen-setup" class="hg-setup hidden">
-      <div class="hg-setup-card" role="form" aria-labelledby="setup-title">
-        <div class="hg-setup-head">
-          <button id="btn-setup-back" class="hg-icon-btn" title="Back to the main menu" aria-label="Back" data-hg-icon="back"></button>
-          <h2 id="setup-title">New game</h2>
-        </div>
-        <div class="hg-setup-body">
-          <div class="hg-field hg-field--wide">
-            <span class="hg-label" id="label-players">Players</span>
-            <div class="hg-seg hg-seg--inline" id="player-count" role="radiogroup" aria-labelledby="label-players">
-              <button data-n="2" class="on" role="radio" aria-checked="true">2 players</button>
-              <button data-n="3" role="radio" aria-checked="false">3 players</button>
-              <button data-n="4" role="radio" aria-checked="false">4 players</button>
-            </div>
-            <span id="picks-note" class="hg-field-note"></span>
-          </div>
-          <div class="hg-field hg-field--wide">
-            <span class="hg-label">Seats</span>
-            <div id="seats" class="hg-seats"></div>
-          </div>
-        </div>
-        <div class="hg-setup-foot">
-          <span id="setup-summary" class="hg-setup-summary"></span>
-          <button id="btn-start" class="hg-btn hg-btn--primary hg-btn--lg">Start the draft</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- The game: the draft, then the battle -->
-    <div id="screen-game" class="hg-game hidden">
-      <header class="hg-topbar">
-        <div class="hg-topbar-start">
-          <button id="btn-menu" class="hg-icon-btn" title="Menu (Esc)" aria-label="Menu" data-hg-icon="menu"></button>
-          <div class="hg-brand" title="RPG Battle Card Game">
-            <span class="hg-brand-mark" aria-hidden="true">⚔</span>
-            <span class="hg-brand-name">RPG Battle <em>Card Game</em></span>
-          </div>
-        </div>
-        <div class="hg-topbar-status" role="status"><span id="topbar-status"></span></div>
-        <div class="hg-topbar-end">
-          <button id="btn-undo" class="hg-icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo" data-hg-icon="undo"></button>
-          <button id="btn-redo" class="hg-icon-btn" title="Redo (Ctrl+Y)" aria-label="Redo" data-hg-icon="redo"></button>
-          <span class="hg-topbar-sep" aria-hidden="true"></span>
-          <button id="btn-speed" class="hg-icon-btn" title="Speed: Normal (click to change)" aria-label="Speed: Normal" data-hg-icon="speed-normal"></button>
-          <button id="btn-sound" class="hg-icon-btn hg-phone-hide" title="Sound on or off (M)" aria-label="Sound" aria-pressed="true" data-hg-icon="sound-on"></button>
-          <button id="btn-log" class="hg-icon-btn hg-phone-hide" title="Battle log (L)" aria-label="Battle log" data-hg-icon="log"></button>
-          <button id="btn-rules" class="hg-icon-btn hg-phone-hide" title="How to play (?)" aria-label="How to play" data-hg-icon="help"></button>
-          <button id="btn-settings" class="hg-icon-btn" title="Settings" aria-label="Settings" data-hg-icon="settings"></button>
+  <body>
+    <main class="ps-app">
+      <header class="ps-header">
+        <h1>RPG Battle Card Game</h1>
+        <div class="ps-header__tools">
+          <ps-help>
+            <h2>How to play RPG Battle Card Game</h2>
+            <p>Two players each lead a party of three champions into battle with a shared deck of 100 action cards. The last player with a champion standing wins.</p>
+            <h3>The draft</h3>
+            <p>Players take turns picking champions until each has three: P1 picks first, so P2, who picks last, takes the first turn. Each champion has HP, <b>STR</b> (how hard their attacks hit), <b>MAG</b> (how much their heals restore) and an ability of their own.</p>
+            <h3>How a turn works</h3>
+            <ul>
+              <li>Your standing champions act one at a time, left to right. Each plays one card from your hand, or skips.</li>
+              <li>Attacks deal the actor's STR times the card's number; heals restore MAG times it. Attack All hits every enemy champion.</li>
+              <li><b>Absorb</b> moves damage from your other champions onto the actor. <b>Revive</b> brings back a knocked-out champion. Discard, Draw and Steal play with the cards in hand.</li>
+              <li>Any time on your turn you may <b>trade</b> 2 cards for 1 from the deck, as often as you like.</li>
+              <li>At the end of your turn, draw back up to 5 cards, or draw 1 if you already hold 5 or more.</li>
+            </ul>
+            <h3>Quick actions</h3>
+            <p>When one of your champions is attacked, you may answer with <b>Dodge</b> (no damage) or <b>Counter</b> (the attacker takes the damage instead). They can't be played on your own turn.</p>
+            <h3>The champions</h3>
+            <ul>
+              <li><b>Vex</b>: when she dodges, the attacker takes 2. <b>Kalen</b>: restores 3 HP when his attack lands.</li>
+              <li><b>Anya</b>: her attacks can't be dodged or countered. <b>Sera</b>: enemies must attack her while she stands, and each hit deals 2 less.</li>
+              <li><b>Gideon</b>: draws a card when he knocks someone out. <b>Mystra</b>: her heals and revives restore 3 more.</li>
+              <li><b>Sybil</b>: while she stands, you draw up to 6. <b>Thorne</b>: +2 STR at half HP or less.</li>
+            </ul>
+            <h3>Tips</h3>
+            <ul>
+              <li>Save a Revive for your hardest hitter.</li>
+              <li>Knock out Sera first, or every single attack has to go through her.</li>
+            </ul>
+          </ps-help>
+          <ps-theme-toggle></ps-theme-toggle>
         </div>
       </header>
-
-      <main id="app">
-        <!-- Draft -->
-        <section id="screen-draft" class="screen hidden">
-          <div class="draft-head">
-            <h2 id="draft-title">Draft your champions</h2>
-            <p id="draft-sub" class="muted"></p>
+      <div class="ps-container ps-panes">
+        <div class="ps-pane ps-pane--sticky">
+          <p class="ps-turn" id="status" aria-live="polite"></p>
+          <dl class="ps-facts" id="facts"></dl>
+          <div class="field" id="field">
+            <div class="party" id="party-1" aria-label="P2's champions"></div>
+            <div class="pool" id="pool" hidden></div>
+            <div class="party" id="party-0" aria-label="P1's champions"></div>
           </div>
-          <div id="draft-pool" class="draft-pool"></div>
-          <div id="draft-teams" class="draft-teams"></div>
-          <div class="draft-actions">
-            <button id="btn-random-pick" class="hg-btn hg-btn--ghost" data-hg-icon="dice">Pick for me<kbd class="hg-kbd">R</kbd></button>
+          <p class="ps-hint" id="hint" aria-live="polite"></p>
+          <div class="hand" id="hand" aria-label="Your hand"></div>
+          <div class="ps-row actions">
+            <button type="button" id="skip">Skip</button>
+            <button type="button" id="trade">Trade</button>
+            <button type="button" id="undo">Undo</button>
+            <button type="button" id="play" class="ps-btn--primary">Play</button>
+            <button type="button" id="dodge">Dodge</button>
+            <button type="button" id="counter">Counter</button>
+            <button type="button" id="take">Take the hit</button>
+            <button type="button" id="cancel">Cancel</button>
+            <button type="button" id="again" class="ps-btn--primary">Play again</button>
           </div>
-        </section>
-
-        <!-- Battle -->
-        <section id="screen-battle" class="screen hidden">
-          <div id="opponents" class="opponents"></div>
-
-          <div class="midfield">
-            <div class="piles">
-              <div class="pile deck" title="Draw deck">
-                <div class="pile-card back"></div>
-                <span id="deck-count" class="pile-count">0</span>
-              </div>
-              <div class="pile discard" title="Discard pile">
-                <div id="discard-top" class="pile-card empty"></div>
-                <span id="discard-count" class="pile-count">0</span>
-              </div>
-            </div>
-            <div id="banner" class="banner"></div>
-            <div id="showcase" class="showcase"></div>
-          </div>
-
-          <div id="me" class="me"></div>
-
-          <div class="controls hg-actionbar hg-actionbar--panel">
-            <div id="prompt" class="hg-prompt prompt"></div>
-            <div class="hg-actions control-buttons">
-              <button id="btn-cancel" class="hg-btn hg-btn--ghost hidden">Cancel</button>
-              <button id="btn-trade" class="hg-btn hidden" title="Free action: discard 2 cards to draw 1 (T)">Trade 2 for 1</button>
-              <button id="btn-pass" class="hg-btn">Skip</button>
-              <button id="btn-play" class="hg-btn hg-btn--primary hidden">Play</button>
-            </div>
-          </div>
-          <div id="hand" class="hand"></div>
-        </section>
-      </main>
-    </div>
-
-    <aside id="log-panel" class="hg-drawer" aria-label="Battle log">
-      <div class="hg-drawer-head">
-        <h2>Battle log</h2>
-        <button id="btn-log-close" class="hg-icon-btn" aria-label="Close the log" data-hg-icon="close"></button>
-      </div>
-      <div class="hg-drawer-body"><ol id="log" class="log"></ol></div>
-    </aside>
-
-    <!-- The one window: reactions, absorb, menu, settings, rules -->
-    <div id="modal" class="hg-modal-layer hidden" role="dialog" aria-modal="true">
-      <div class="hg-modal" id="modal-card"></div>
-    </div>
-
-    <!-- Pass the device: hides hands between players on one screen -->
-    <div id="curtain" class="hg-curtain hidden">
-      <div class="hg-curtain-card">
-        <div class="curtain-icon" aria-hidden="true"><span class="card-back"></span><span class="card-back"></span></div>
-        <h2 id="curtain-title">Pass the device</h2>
-        <p id="curtain-sub"></p>
-        <button id="btn-reveal" class="hg-btn hg-btn--primary hg-btn--lg">I'm ready</button>
-      </div>
-    </div>
-
-    <!-- Results -->
-    <div id="victory" class="hg-modal-layer hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
-      <div class="hg-modal hg-modal--wide">
-        <div class="hg-modal-head"><h2>Results</h2></div>
-        <div class="hg-modal-body">
-          <div class="hg-results-hero">
-            <div class="hg-results-icon trophy" aria-hidden="true" data-hg-icon="trophy"></div>
-            <h2 id="victory-title" class="hg-results-title"></h2>
-            <p id="victory-sub" class="hg-results-sub"></p>
-          </div>
-          <div id="victory-stats" class="victory-stats"></div>
         </div>
-        <div class="hg-modal-foot">
-          <button id="btn-results-menu" class="hg-btn hg-btn--ghost">Main menu</button>
-          <button id="btn-view-board" class="hg-btn hg-btn--ghost">View board</button>
-          <span class="hg-spacer"></span>
-          <button id="btn-new-game" class="hg-btn">New game</button>
-          <button id="btn-rematch" class="hg-btn hg-btn--primary">Rematch</button>
+        <div class="ps-pane">
+          <div id="seats"></div>
+          <table class="ps-table results" id="results" hidden></table>
+          <details class="ps-details" id="setup">
+            <summary>New game</summary>
+            <div class="ps-field">
+              <span class="ps-field__label">Champions</span>
+              <div id="teams" class="ps-segmented--block"></div>
+              <p class="ps-hint" id="teams-hint"></p>
+            </div>
+            <div><button type="button" id="new" class="ps-btn--block">Start a new game</button></div>
+          </details>
+          <details class="ps-details" id="options">
+            <summary>Options</summary>
+            <div class="ps-field">
+              <span class="ps-field__label">Speed</span>
+              <div id="speed" class="ps-segmented--block"></div>
+            </div>
+          </details>
         </div>
       </div>
-    </div>
-
-    <div id="toasts" class="hg-toasts" aria-live="polite"></div>
-
-    <script src="hg/hatch-games.js"></script>
-    <script src="js/engine.js"></script>
-    <script src="js/ai.js"></script>
-    <script src="js/sound.js"></script>
-    <script src="js/ui.js"></script>
+    </main>
+    <script src="https://cdn.jsdelivr.net/npm/playset@1/playset.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/playset@1/plugins/utils/playset-utils.js"></script>
+    <script src="engine.js"></script>
+    <script src="ai.js"></script>
+    <script src="app.js"></script>
   </body>
 </html>

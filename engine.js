@@ -1,21 +1,22 @@
 /*
- * RPG Battle Card Game — rules engine.
+ * RPG Battle Card Game: the rules.
  *
  * Pure and deterministic: every function takes a state and returns a new
- * state; randomness comes from a seeded generator stored in the state itself,
- * so a game can be saved, replayed, undone and simulated exactly.
+ * state; randomness comes from a seed kept in the state itself (through
+ * Playset.random.seeded), so a game can be saved, undone and simulated exactly.
  *
  * Works both as a browser script (window.RBC.engine) and a Node module.
- * RULES.md is the source of truth for everything in here.
+ * The How to play window and the README describe these rules.
  */
 (function (root, factory) {
-  const mod = factory();
+  const R = typeof module === "object" && module.exports ? require("playset/utils").random : root.Playset.random;
+  const mod = factory(R);
   if (typeof module === "object" && module.exports) module.exports = mod;
   else {
     root.RBC = root.RBC || {};
     root.RBC.engine = mod;
   }
-})(typeof self !== "undefined" ? self : this, function () {
+})(typeof self !== "undefined" ? self : this, function (Random) {
   "use strict";
 
   // ---------------------------------------------------------------- data ---
@@ -33,21 +34,21 @@
 
   // type: what the card does. mult: the STR / MAG multiplier (or card count).
   const CARDS = [
-    { key: "attack1", name: "Attack", type: "attack", mult: 1, count: 13 },
-    { key: "attack2", name: "Attack II", type: "attack", mult: 2, count: 10 },
-    { key: "attack3", name: "Attack III", type: "attack", mult: 3, count: 8 },
+    { key: "attack1", name: "Attack", type: "attack", mult: 1, count: 17 },
+    { key: "attack2", name: "Attack II", type: "attack", mult: 2, count: 13 },
+    { key: "attack3", name: "Attack III", type: "attack", mult: 3, count: 9 },
     { key: "attackAll1", name: "Attack All", type: "attackAll", mult: 1, count: 9 },
     { key: "attackAll2", name: "Attack All II", type: "attackAll", mult: 2, count: 3 },
-    { key: "heal1", name: "Heal", type: "heal", mult: 1, count: 5 },
-    { key: "heal2", name: "Heal II", type: "heal", mult: 2, count: 3 },
+    { key: "heal1", name: "Heal", type: "heal", mult: 1, count: 3 },
+    { key: "heal2", name: "Heal II", type: "heal", mult: 2, count: 2 },
     { key: "heal3", name: "Heal III", type: "heal", mult: 3, count: 2 },
     { key: "healAll1", name: "Heal All", type: "healAll", mult: 1, count: 2 },
     { key: "healAll2", name: "Heal All II", type: "healAll", mult: 2, count: 1 },
     { key: "absorb1", name: "Absorb", type: "absorb", mult: 1, count: 4 },
     { key: "absorb2", name: "Absorb II", type: "absorb", mult: 2, count: 3 },
     { key: "absorb3", name: "Absorb III", type: "absorb", mult: 3, count: 2 },
-    { key: "revive1", name: "Revive", type: "revive", mult: 1, count: 7 },
-    { key: "revive2", name: "Revive II", type: "revive", mult: 2, count: 3 },
+    { key: "revive1", name: "Revive", type: "revive", mult: 1, count: 4 },
+    { key: "revive2", name: "Revive II", type: "revive", mult: 2, count: 1 },
     { key: "discard1", name: "Discard", type: "discard", mult: 1, count: 4 },
     { key: "discard2", name: "Discard II", type: "discard", mult: 2, count: 2 },
     { key: "draw1", name: "Draw", type: "draw", mult: 1, count: 4 },
@@ -188,24 +189,20 @@
 
   // ----------------------------------------------------------------- rng ---
 
-  // mulberry32, with its 32-bit state kept in state.rng
+  // Playset.random.seeded, with the seed for the next number kept in state.rng so the
+  // state stays plain data. The first number after a seed is skipped: for small
+  // seeds it is barely random.
   function rand(s) {
-    s.rng = (s.rng + 0x6d2b79f5) >>> 0;
-    let t = s.rng;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    const next = Random.seeded(s.rng);
+    next();
+    const value = next();
+    s.rng = Math.floor(next() * 2147483646) + 1;
+    return value;
   }
   function randInt(s, n) {
     return Math.floor(rand(s) * n);
   }
-  function shuffleInPlace(s, arr) {
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = randInt(s, i + 1);
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
-  }
+  const shuffleInPlace = (s, arr) => Random.shuffle(arr, () => rand(s));
 
   // ------------------------------------------------------------- helpers ---
 
@@ -336,7 +333,7 @@
       { name: "Player 2", kind: "cpu" },
     ];
     if (players.length < 2 || players.length > 4) throw new Error("2 to 4 players are supported");
-    const seed = opts && opts.seed != null ? opts.seed >>> 0 : (Math.random() * 2 ** 32) >>> 0;
+    const seed = opts && opts.seed != null ? opts.seed >>> 0 : (Math.random() * 2 ** 31) >>> 0; // shared-ok: a fresh seed for a new game
     const s = {
       version: 2,
       seed,

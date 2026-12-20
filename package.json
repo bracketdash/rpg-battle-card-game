@@ -1,20 +1,11 @@
 {
   "name": "rpg-battle-card-game",
-  "version": "1.0.0",
-  "description": "Draft a party of champions and battle with action cards — against the computer or friends on one device.",
   "private": true,
+  "description": "A fantasy card battle for two: draft three champions each, then play attack, heal and trick cards until one party is knocked out, against a friend or the AI.",
   "scripts": {
-    "start": "node scripts/serve.js",
-    "test": "node --test \"test/*.test.js\"",
-    "test:rules": "node --test test/engine.test.js test/ai.test.js",
-    "simulate": "node scripts/simulate.js",
-    "balance": "node scripts/balance.js"
-  },
-  "engines": {
-    "node": ">=21"
+    "test": "node --test"
   },
   "devDependencies": {
-    "jsdom": "^22.1.0"
-  },
-  "license": "MIT"
+    "playset": "^1.1.0"
+  }
 }

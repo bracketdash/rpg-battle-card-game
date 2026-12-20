@@ -1,0 +1,258 @@
+/* RPG Battle Card Game: the champions and the cards. The frame, buttons, players
+   and options come from Playset's stylesheet. */
+
+/* ---------- the battlefield: P2's party, then P1's ---------- */
+
+.field {
+  background: var(--ps-surface-3);
+  border-radius: var(--ps-radius);
+  display: grid;
+  gap: 10px;
+  padding: 8px;
+}
+
+.party {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* P2 sits across the table, so a thin line parts the two rows. */
+#party-1 { border-bottom: 1px dashed var(--ps-line-strong); padding-bottom: 10px; }
+
+.champ {
+  --champ: var(--ps-piece-blue);
+  align-items: stretch;
+  background: var(--ps-surface);
+  border-radius: var(--ps-radius-sm);
+  box-shadow: inset 0 3px 0 var(--champ), var(--ps-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 92px;
+  min-width: 0;
+  padding: 7px 6px 6px;
+  position: relative;
+  text-align: left;
+  transition: transform var(--ps-ease), box-shadow var(--ps-ease), opacity var(--ps-ease);
+}
+
+.champ.is-empty { background: none; box-shadow: inset 0 0 0 1px var(--ps-line); }
+
+.champ__top {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.champ__top b {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.champ__icon {
+  color: var(--champ);
+  display: flex;
+  flex: none;
+  height: 16px;
+  width: 16px;
+}
+
+.champ__icon svg,
+.card__icon svg { fill: currentColor; height: 100%; width: 100%; }
+
+.champ__bar {
+  background: var(--ps-surface-3);
+  border-radius: 3px;
+  height: 6px;
+  overflow: hidden;
+}
+
+.champ__bar > span {
+  background: var(--ps-success);
+  display: block;
+  height: 100%;
+  transition: width 0.35s ease;
+}
+
+.champ__bar.is-low > span { background: var(--ps-danger); }
+
+.champ__hp {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--ps-weight-bold);
+}
+
+.champ__stats {
+  color: var(--ps-muted);
+  display: flex;
+  font-size: 11px;
+  gap: 6px;
+}
+
+.champ__stats b { color: var(--ps-ink); }
+.champ__stats b.is-up { color: var(--ps-danger); }
+
+.champ__ability {
+  color: var(--ps-muted);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+/* Whose move it is: lifted, with a ring in the accent. */
+.champ.is-acting {
+  box-shadow: inset 0 3px 0 var(--champ), 0 0 0 2px var(--ps-accent), var(--ps-shadow-raised);
+  transform: translateY(-2px);
+}
+
+/* Where the picked card can go. */
+.champ.is-target {
+  box-shadow: inset 0 3px 0 var(--champ), 0 0 0 2px var(--ps-surface), 0 0 0 4px var(--ps-accent);
+  cursor: pointer;
+}
+
+.party .champ.is-target:not(.is-acting) { animation: champ-call 1.4s ease-in-out infinite; }
+
+@keyframes champ-call {
+  50% { box-shadow: inset 0 3px 0 var(--champ), 0 0 0 2px var(--ps-surface), 0 0 0 4px color-mix(in srgb, var(--ps-accent) 45%, transparent); }
+}
+
+.champ.is-attacked { box-shadow: inset 0 3px 0 var(--champ), 0 0 0 3px var(--ps-danger); }
+
+/* Sera, guarding her side: a shield ring. */
+.champ.is-guard::after {
+  border: 1px solid var(--champ);
+  border-radius: inherit;
+  content: "";
+  inset: 2px;
+  opacity: 0.6;
+  pointer-events: none;
+  position: absolute;
+}
+
+.champ.is-ko { box-shadow: inset 0 0 0 1px var(--ps-line); opacity: 0.5; }
+.champ.is-ko .champ__bar,
+.champ.is-ko .champ__stats { visibility: hidden; }
+.champ.is-ko .champ__hp { color: var(--ps-danger); }
+
+.champ.is-hit { animation: champ-hit 0.4s ease; }
+
+@keyframes champ-hit {
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+/* Numbers that rise off a champion. */
+.float {
+  animation: float-up 1.05s ease-out forwards;
+  font-size: 17px;
+  font-weight: var(--ps-weight-bold);
+  left: 50%;
+  pointer-events: none;
+  position: absolute;
+  text-shadow: 0 1px 0 var(--ps-surface), 0 0 4px var(--ps-surface);
+  top: 32%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  z-index: 3;
+}
+
+.float.is-hurt { color: var(--ps-danger); }
+.float.is-heal { color: var(--ps-success); }
+.float.is-info { color: var(--ps-accent); font-size: 14px; }
+
+@keyframes float-up {
+  0% { opacity: 0; transform: translate(-50%, 6px); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -26px); }
+}
+
+/* ---------- the draft: every champion still free ---------- */
+
+.pool {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.champ--pool { min-height: 0; }
+.champ--pool.is-target { animation: none; box-shadow: inset 0 3px 0 var(--champ), var(--ps-shadow); }
+.champ__title { color: var(--ps-muted); font-size: 11px; margin-top: -2px; }
+
+/* ---------- your hand ---------- */
+
+#hint {
+  min-height: 38px;
+  text-align: center;
+}
+
+#hint.is-error { color: var(--ps-danger); }
+
+.hand {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: var(--ps-space-2);
+}
+
+.hand__empty { color: var(--ps-muted); grid-column: 1 / -1; text-align: center; }
+
+.card {
+  --card: var(--ps-piece-red);
+  align-items: center;
+  background: var(--ps-surface);
+  border-radius: var(--ps-radius-sm);
+  box-shadow: inset 3px 0 0 var(--card), var(--ps-shadow);
+  display: grid;
+  gap: 2px 6px;
+  grid-template-columns: 18px 1fr auto;
+  min-height: 44px;
+  padding: 4px 8px 4px 9px;
+  text-align: left;
+  transition: transform var(--ps-ease), box-shadow var(--ps-ease), opacity var(--ps-ease);
+}
+
+.card__icon { color: var(--card); display: flex; height: 16px; width: 16px; }
+
+.card__name {
+  font-size: 12px;
+  font-weight: var(--ps-weight-bold);
+  line-height: 1.2;
+}
+
+.card__num {
+  color: var(--ps-ink);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--ps-weight-bold);
+}
+
+.card.is-dim { opacity: 0.45; }
+
+.card.is-selected,
+.card.is-picked {
+  box-shadow: inset 3px 0 0 var(--card), 0 0 0 2px var(--ps-surface), 0 0 0 4px var(--ps-accent);
+  transform: translateY(-2px);
+}
+
+.card.is-picked { box-shadow: inset 3px 0 0 var(--card), 0 0 0 2px var(--ps-surface), 0 0 0 4px var(--ps-danger); }
+
+.actions { margin-top: var(--ps-space-3); }
+
+/* ---------- the results ---------- */
+
+.results .ps-dot { --ps-dot-size: 10px; margin-right: 4px; }
+
+@media (hover: hover) {
+  .champ.is-target:hover,
+  .card:not(.is-dim):hover { filter: brightness(1.05); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .champ, .card, .champ__bar > span { transition: none; }
+  .party .champ.is-target:not(.is-acting), .champ.is-hit, .float { animation: none; }
+  .float { display: none; }
+}
