@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Hatch Games design system, v1.0.0: the shared icons.
+   Hatch Games design system, v1.1.0: the shared icons.
 
    Copied into each game as hg/hatch-games.js. Don't edit the copy: change it
    in hatch-games-design and run tools/sync.mjs.
@@ -12,8 +12,13 @@
      HG.setIcon(el, "sound-off")  -> swap the icon at the start of a button
      HG.decorate(el)            -> fill every [data-hg-icon] inside el (the
                                    page is done once on load)
+     HG.speeds                  -> ["Normal", "Fast", "Instant"]: the steps
+                                   of the one Speed setting, slowest first
+     HG.setSpeed(el, 1)         -> show step 1 (Fast) on the top bar's Speed
+                                   button: its icon, label and tooltip
+     HG.nextSpeed(1)            -> 2: the step a click on Speed moves to
      HG.names                   -> every icon name
-     HG.version                 -> "1.0.0"
+     HG.version                 -> "1.1.0"
 
    Icons are 24 x 24 line drawings in the text color, so they follow
    whatever color the button or label around them has.
@@ -21,7 +26,7 @@
 (function (root) {
   "use strict";
 
-  var VERSION = "1.0.0";
+  var VERSION = "1.1.0";
 
   // Each icon is the inside of a 24 x 24 <symbol>: lines are stroked with the
   // current color; anything marked fill="currentColor" is solid.
@@ -35,6 +40,10 @@
     hint: '<path d="M9.5 18h5M10.5 21h3"/><path d="M12 3a6 6 0 00-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0012 3z"/>',
     "sound-on": '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/>',
     "sound-off": '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
+    // Speed: a gauge whose needle points left, up or right for Normal, Fast, Instant.
+    "speed-normal": '<path d="M4.2 18.5a9 9 0 1115.6 0"/><path d="M12 14L6.8 11"/><circle cx="12" cy="14" r="1.8" fill="currentColor"/>',
+    "speed-fast": '<path d="M4.2 18.5a9 9 0 1115.6 0"/><path d="M12 14V7.5"/><circle cx="12" cy="14" r="1.8" fill="currentColor"/>',
+    "speed-instant": '<path d="M4.2 18.5a9 9 0 1115.6 0"/><path d="M12 14l5.2-3"/><circle cx="12" cy="14" r="1.8" fill="currentColor"/>',
     log: '<path d="M9 7h11M9 12h11M9 17h11"/><path d="M4.5 7h.01M4.5 12h.01M4.5 17h.01" stroke-width="3"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 014.8.9c0 1.7-2.4 2.2-2.4 3.8"/><path d="M12 17.2h.01" stroke-width="2.6"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.5"/>',
@@ -82,6 +91,29 @@
     el.setAttribute("data-hg-icon", name);
   }
 
+  // The one Speed setting: how fast computer players move and animations run.
+  // Every game uses these three steps and these words; a game decides what
+  // each step means in milliseconds.
+  var SPEEDS = ["Normal", "Fast", "Instant"];
+
+  function speedStep(step) {
+    step = Math.floor(Number(step));
+    return step >= 0 && step < SPEEDS.length ? step : 0;
+  }
+
+  /** The step a click on the Speed button moves to: Normal, Fast, Instant, then Normal again. */
+  function nextSpeed(step) { return (speedStep(step) + 1) % SPEEDS.length; }
+
+  /** Show a speed step on the top bar's Speed button: icon, label and tooltip. */
+  function setSpeed(el, step) {
+    if (!el) return;
+    var name = SPEEDS[speedStep(step)];
+    setIcon(el, "speed-" + name.toLowerCase());
+    el.setAttribute("aria-label", "Speed: " + name);
+    el.setAttribute("title", "Speed: " + name + " (click to change)");
+    el.setAttribute("data-speed", String(speedStep(step)));
+  }
+
   /** Give every element with data-hg-icon="name" inside root its icon. */
   function decorate(rootEl) {
     if (!rootEl || !rootEl.querySelectorAll) return;
@@ -106,7 +138,7 @@
     decorate(doc.body);
   }
 
-  var HG = { version: VERSION, icon: icon, setIcon: setIcon, decorate: decorate, sprite: sprite, install: install, names: Object.keys(ICONS) };
+  var HG = { version: VERSION, icon: icon, setIcon: setIcon, speeds: SPEEDS.slice(), setSpeed: setSpeed, nextSpeed: nextSpeed, decorate: decorate, sprite: sprite, install: install, names: Object.keys(ICONS) };
 
   if (typeof module === "object" && module.exports) module.exports = HG;
   if (root && root.document) {

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Hatch Games design system, v1.0.0
+   Hatch Games design system, v1.1.0
    One look for Michael Hatch's own games (Cornered!, RPG Battle Card Game,
    Shardkeepers). Desktop first, and fine on a 375px phone.
 
@@ -209,7 +209,11 @@
 }
 .hg-icon-btn:hover:not(:disabled) { background: var(--hg-surface-2); border-color: var(--hg-line); color: var(--hg-text); }
 .hg-icon-btn:disabled { cursor: default; opacity: 0.3; }
-.hg-icon-btn[aria-pressed="true"] { background: var(--hg-gold-soft); border-color: var(--hg-gold-line); color: var(--hg-gold); }
+/* A toggle that's on (Sound) lights up its icon: gold with a soft glow, and no
+   background, so the bar stays quiet and only the icon says "on". */
+.hg-icon-btn[aria-pressed="true"] { color: var(--hg-gold); }
+.hg-icon-btn[aria-pressed="true"] .hg-i { filter: drop-shadow(0 0 5px rgba(246, 196, 83, 0.55)); }
+.hg-icon-btn[aria-pressed="true"]:hover:not(:disabled) { color: var(--hg-gold-hi); }
 .hg-icon-btn .hg-i { height: 22px; width: 22px; }
 
 .hg-kbd {
@@ -526,9 +530,6 @@
 .hg-tagline { color: var(--hg-muted); font-size: 1.05rem; font-weight: 600; letter-spacing: 0.2em; margin: 14px 0 0; text-transform: uppercase; }
 .hg-menu { align-items: stretch; display: flex; flex-direction: column; gap: 12px; }
 .hg-menu > .hg-btn { justify-content: flex-start; }
-.hg-records { color: var(--hg-muted); display: flex; flex-wrap: wrap; font-size: 0.88rem; gap: 10px; margin: 0; }
-.hg-records b { color: var(--hg-text); }
-.hg-record { background: var(--hg-surface); border: 1px solid var(--hg-line); border-radius: var(--hg-r-sm); padding: 5px 10px; }
 
 /* Setup: one card, Back at top left, Start at bottom right. */
 .hg-setup { align-items: center; display: flex; justify-content: center; min-height: 100vh; min-height: 100dvh; padding: 3vh 3vw; }

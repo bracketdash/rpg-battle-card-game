@@ -244,7 +244,7 @@ test("the design system's frame: top bar, menu, settings and keys", () => {
   const $ = (q) => window.document.querySelector(q);
   const $$ = (q) => [...window.document.querySelectorAll(q)];
   const key = (k) => window.document.dispatchEvent(new window.KeyboardEvent("keydown", { key: k }));
-  assert.equal(window.HG.version, "1.0.0", "hg/hatch-games.js is loaded");
+  assert.equal(window.HG.version, "1.1.0", "hg/hatch-games.js is loaded");
   assert.ok($('#btn-menu svg use[href="#hg-i-menu"]'), "buttons get their icons");
   assert.deepEqual(
     $$(".hg-menu > button").map((b) => b.id),
@@ -256,7 +256,7 @@ test("the design system's frame: top bar, menu, settings and keys", () => {
   assert.deepEqual($$(".hg-topbar-start > *").map((el) => el.id || el.className), ["btn-menu", "hg-brand"]);
   assert.deepEqual(
     $$(".hg-topbar-end > *").map((el) => el.id || el.className),
-    ["btn-undo", "btn-redo", "hg-topbar-sep", "btn-sound", "btn-log", "btn-rules", "btn-settings"],
+    ["btn-undo", "btn-redo", "hg-topbar-sep", "btn-speed", "btn-sound", "btn-log", "btn-rules", "btn-settings"],
   );
   assert.match($("#topbar-status").textContent, /Turn \d+ · Me/);
 
@@ -268,9 +268,7 @@ test("the design system's frame: top bar, menu, settings and keys", () => {
     ["Resume", "How to play", "Battle log", "Settings", "Restart game", "Main menu"],
   );
   $('#modal [data-act="settings"]').click();
-  assert.match($("#modal-card").textContent, /Computer speed/);
-  $('[data-set="speed"][data-val="1"]').click();
-  assert.equal(window.localStorage.getItem("rbc_speed"), "1");
+  assert.doesNotMatch($("#modal-card").textContent, /speed/i, "Speed is on the top bar, not in Settings");
   $('#modal [data-act="menu-back"]').click();
   assert.match($("#modal-card").textContent, /Resume/, "Done goes back to the Menu it came from");
   key("Escape");
@@ -280,6 +278,17 @@ test("the design system's frame: top bar, menu, settings and keys", () => {
   $("#btn-sound").click();
   assert.equal($("#btn-sound").getAttribute("aria-pressed"), "true", "the test starts muted, so a click turns it on");
   assert.ok($('#btn-sound use[href="#hg-i-sound-on"]'));
+
+  // Speed: the top bar button steps Instant (the test's start) -> Normal -> Fast.
+  assert.equal($("#btn-speed").getAttribute("aria-label"), "Speed: Instant");
+  $("#btn-speed").click();
+  assert.equal($("#btn-speed").getAttribute("aria-label"), "Speed: Normal");
+  assert.ok($('#btn-speed use[href="#hg-i-speed-normal"]'));
+  assert.equal(window.localStorage.getItem("rbc_speed"), "0");
+  $("#btn-speed").click();
+  assert.equal(window.localStorage.getItem("rbc_speed"), "1");
+  $("#btn-speed").click();
+  assert.equal(window.localStorage.getItem("rbc_speed"), "2");
 
   // How to play opens on ?, and closes on Esc.
   key("?");

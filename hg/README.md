@@ -1,6 +1,6 @@
 # hg: the Hatch Games design system
 
-These files are copies from **hatch-games-design v1.0.0**
+These files are copies from **hatch-games-design v1.1.0**
 (https://github.com/bracketdash/hatch-games-design). Don't edit them here:
 change them there, then run `node tools/sync.mjs` in that repo to copy them
 into every game.

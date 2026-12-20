@@ -23,11 +23,10 @@
     vex: "Glass cannon", kalen: "Sustain", anya: "Sharpshooter", sera: "Tank",
     gideon: "Heavy hitter", mystra: "Healer", sybil: "Support", thorne: "Bruiser",
   };
-  const SPEEDS = [
-    { name: "Normal", f: 1 },
-    { name: "Fast", f: 0.5 },
-    { name: "Instant", f: 0.18 },
-  ];
+  // The one Speed setting (the top bar's Speed button), in the shared steps
+  // HG.speeds: Normal, Fast, Instant. It scales how long computer players take
+  // and how long the animations between moves last.
+  const SPEEDS = [{ f: 1 }, { f: 0.5 }, { f: 0.18 }];
   const DEFAULT_NAMES = ["Hero", "Rival", "Shade", "Warden"];
 
   // ------------------------------------------------------------- state ---
@@ -51,6 +50,7 @@
 
   try {
     ui.speed = Number(localStorage.getItem("rbc_speed")) || 0;
+    if (!SPEEDS[ui.speed]) ui.speed = 0;
   } catch (e) {}
 
   // ----------------------------------------------------------- helpers ---
@@ -385,6 +385,7 @@
     const snd = $("#btn-sound");
     HG.setIcon(snd, SFX.muted ? "sound-off" : "sound-on");
     snd.setAttribute("aria-pressed", !SFX.muted);
+    HG.setSpeed($("#btn-speed"), ui.speed);
     const box = $('[data-set="sound"]');
     if (box) box.checked = !SFX.muted;
     $("#topbar-status").innerHTML = !state
@@ -1132,12 +1133,6 @@
       body: `<div class="hg-set-row">
           <div class="hg-set-text"><b>Sound</b><span>Effects for every card and hit. Key: M.</span></div>
           <label class="hg-switch"><input type="checkbox" data-set="sound"${SFX.muted ? "" : " checked"} aria-label="Sound" /><span></span></label>
-        </div>
-        <div class="hg-set-row">
-          <div class="hg-set-text"><b>Computer speed</b><span>How long computer players take over each move.</span></div>
-          <div class="hg-seg" role="radiogroup" aria-label="Computer speed">${SPEEDS.map(
-            (sp, i) => `<button data-set="speed" data-val="${i}" role="radio" class="${ui.speed === i ? "on" : ""}" aria-checked="${ui.speed === i}">${sp.name}</button>`,
-          ).join("")}</div>
         </div>`,
       foot: `<button class="hg-btn hg-btn--primary" data-act="${back ? "menu-back" : "close"}">Done</button>`,
     });
@@ -1161,19 +1156,6 @@
     const t = e.target;
     if (t.id === "modal") {
       if (modalClosable()) closeAppModal();
-      return;
-    }
-    const set = t.closest("button[data-set]");
-    if (set && set.dataset.set === "speed") {
-      ui.speed = Number(set.dataset.val);
-      try {
-        localStorage.setItem("rbc_speed", String(ui.speed));
-      } catch (err) {}
-      document.querySelectorAll('[data-set="speed"]').forEach((b) => {
-        const on = b === set;
-        b.classList.toggle("on", on);
-        b.setAttribute("aria-checked", on);
-      });
       return;
     }
     const btn = t.closest("[data-act]");
@@ -1489,6 +1471,16 @@
     toast(SFX.muted ? "Sound off" : "Sound on");
   }
 
+  /** The top bar's Speed button: Normal, Fast, Instant, then Normal again. */
+  function cycleSpeed() {
+    ui.speed = HG.nextSpeed(ui.speed);
+    try {
+      localStorage.setItem("rbc_speed", String(ui.speed));
+    } catch (err) {}
+    updateTopbar();
+    toast("Speed: " + HG.speeds[ui.speed]);
+  }
+
   function reveal() {
     ui.revealed = decider();
     render();
@@ -1532,6 +1524,7 @@
     // topbar
     $("#btn-undo").addEventListener("click", undo);
     $("#btn-redo").addEventListener("click", redo);
+    $("#btn-speed").addEventListener("click", cycleSpeed);
     $("#btn-sound").addEventListener("click", toggleSound);
     $("#btn-log").addEventListener("click", () => toggleLog());
     $("#btn-log-close").addEventListener("click", () => toggleLog(false));

@@ -34,7 +34,7 @@ npm start            # → http://localhost:8000
 | `Esc` | Close a window or the log, cancel, or open the menu |
 | `D` / `C` / `N` | When attacked: Dodge / Counter / take the hit |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
-| `L` · `M` · `?` | Battle log · sound on or off · how to play (computer speed is in Settings) |
+| `L` · `M` · `?` | Battle log · sound on or off · how to play (Speed is the gauge button on the top bar) |
 
 ## Project layout
 
