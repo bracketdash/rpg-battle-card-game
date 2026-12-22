@@ -59,8 +59,8 @@
   ];
 
   /**
-   * Champion abilities and the numbers behind them. TUNING is exported so the
-   * balance lab (scripts/balance.js) can experiment without editing code.
+   * Champion abilities and the numbers behind them. TUNING is exported so
+   * the balance can be tried out without editing code.
    */
   const TUNING = {
     guardianOn: true, // Sera: single-target attacks must target her

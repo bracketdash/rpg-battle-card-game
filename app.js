@@ -119,6 +119,14 @@
 
   /* ------------------------------------------------------------ drawing */
 
+  /** Redraw a row of buttons, keeping the keyboard's place in it. */
+  function redraw(el, html) {
+    const at = [...el.children].indexOf(document.activeElement);
+    el.innerHTML = html;
+    const next = at >= 0 && el.children[Math.min(at, el.children.length - 1)];
+    if (next) next.focus({ preventScroll: true });
+  }
+
   /** The champion card, for a party row or the draft pool. */
   function champHTML(ch, opts) {
     const base = E.CHAR_BY_KEY[ch.key];
@@ -204,7 +212,7 @@
       return `<button type="button" class="ps-plain champ champ--pool${canPick ? " is-target" : ""}" data-key="${key}" style="--champ: var(--ps-piece-${CHAMP_COLOR[key]})" aria-label="Draft ${ch.name} ${ch.title}: ${E.startingHP(key, 2)} HP, STR ${ch.str}, MAG ${ch.mag}. ${E.ABILITIES[key].name}: ${E.ABILITIES[key].text(2)}">${champHTML({ key }, { pool: true })}</button>`;
     }).join("");
     if (els.pool.dataset.html !== html) {
-      els.pool.innerHTML = html;
+      redraw(els.pool, html);
       els.pool.dataset.html = html;
     }
   }
@@ -222,7 +230,7 @@
     const actor = s.current === owner ? E.currentActor(s) : null;
     const react = reaction();
     els.hand.setAttribute("aria-label", `${humans() === 1 ? "Your" : NAMES[owner] + "'s"} hand`);
-    els.hand.innerHTML = hand.map((card, i) => {
+    redraw(els.hand, hand.map((card, i) => {
       const def = defOf(card);
       const info = E.TYPE_INFO[def.type];
       let cls = "ps-plain card g-" + info.group;
@@ -236,7 +244,7 @@
       const num = info.stat && actor ? E.cardPower(def, actor) : def.mult > 1 && !info.stat ? def.mult : "";
       return `<button type="button" class="${cls}" data-id="${card.id}" style="--card: var(--ps-piece-${GROUP_COLOR[info.group]})" aria-label="${i + 1}: ${def.name}. ${E.describe(def)}${num !== "" && info.stat ? ` ${num} with ${actor.name}.` : ""}">`
         + `<span class="card__icon">${svg(GROUP_ICON[info.group])}</span><span class="card__name">${def.name}</span>${num !== "" ? `<span class="card__num">${num}</span>` : ""}</button>`;
-    }).join("") || '<p class="hand__empty">No cards in hand.</p>';
+    }).join("") || '<p class="hand__empty">No cards in hand.</p>');
   }
 
   function drawStatus() {
@@ -567,6 +575,7 @@
     const card = game.selected != null ? cardOf(game.selected) : null;
     if (!myTurn() || !card) return;
     const tg = E.targetsFor(s, card);
+    if (["enemyChar", "allyChar", "koAlly"].includes(tg.kind)) return; // the hint already asks for a target
     const action = { type: "play", cardId: card.id };
     if (tg.kind === "donors") action.donors = AI.absorbPlan(s, card);
     if (tg.kind === "opponent") action.target = tg.options[0];
@@ -694,9 +703,15 @@
     if (e.ctrlKey || e.metaKey) return;
     if (/^[1-9]$/.test(k)) {
       const el = els.hand.children[+k - 1];
-      if (el && el.dataset.id) { e.preventDefault(); tapCard(+el.dataset.id); }
+      if (el && el.dataset.id) {
+        e.preventDefault();
+        el.focus({ preventScroll: true });
+        tapCard(+el.dataset.id);
+      }
       return;
     }
+    // Enter on any button but a picked card presses that button.
+    if (k === "enter" && e.target.closest && e.target.closest("button, a, summary") && !e.target.closest(".is-selected, .is-picked")) return;
     const keys = {
       enter: () => { if (game.trading) trade(); else playSelected(); },
       s: skip, t: trade, z: undo,

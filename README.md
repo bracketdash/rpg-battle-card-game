@@ -3,10 +3,10 @@
 1. Go here: https://bracketdash.github.io/rpg-battle-card-game/
 2. A game starts at once: you play P1 (blue) against the AI as P2 (orange). Pick who plays each side in the rows beside the battle: Manual (a person), or the AI at Low, Mid or High. You can change them at any time, even mid-turn, so two people can share a screen, or you can watch the AI play itself.
 3. **Draft:** tap a champion to add them to your party, taking turns until each side has three. P2 picks last, so P2 moves first.
-4. **Your turn:** your champions act left to right, the one acting lifted and ringed. Tap a card (the number on it is what it would do for that champion), then tap the enemy or ally it goes to; a card with no target plays from the Play button or a second tap. Skip passes that champion. Trade swaps 2 cards for 1 from the deck. Undo takes back anything this turn.
+4. **Your turn:** your champions act left to right, the one acting lifted and ringed. Tap a card (the number on it is what it would do for that champion), then tap the enemy or ally it goes to; a card with no target plays from the Play button or a second tap. Skip passes that champion. Trade swaps 2 cards for 1 from the deck. Undo takes back your moves this turn, but not past an attack the other side had a chance to answer.
 5. **Under attack:** when the attacked champion's side is played by a person holding a Dodge or Counter, the battle waits for an answer: Dodge, Counter, or Take the hit.
 6. **New game** chooses how the champions are picked: drafted in turns, or three each at random. **Options** has the speed (Normal, Fast or Instant: how long the AI takes and whether damage numbers rise off the champions).
-7. Keys: 1 to 9 pick a card, Enter plays it, S skips, T trades, D, C or N answer an attack, Z or Ctrl+Z undoes, Esc lets a card go.
+7. Keys: 1 to 9 pick a card, Enter plays it (if it needs no target), S skips, T trades, D, C or N answer an attack, Z or Ctrl+Z undoes, Esc lets a card go.
 
 The game is saved as you go, with who plays each side and the options, so a reload carries on where you were. Tap any champion to read their ability.
 
