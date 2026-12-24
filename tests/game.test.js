@@ -132,6 +132,7 @@ section("the draft and the Gauntlet", () => {
     const r = G.newRun("vex", Math.random, mode);
     eq(mode + ": six rivals, Orrin last, never yourself", [r.line.length, r.line[5].hero, r.line.some((x) => x.hero === "vex"), new Set(r.line.map((x) => x.hero)).size], [6, "orrin", false, 6]);
   }
+  check("nobody meets the same rival twice", Object.keys(HEROES).every((id) => [...Array(40)].every(() => new Set(G.newRun(id, Math.random).line.map((x) => x.hero)).size === 6)));
   check("Orrin never meets Orrin", !G.newRun("orrin", Math.random).line.some((x) => x.hero === "orrin"));
   let r = G.newRun("vex", Math.random);
   for (let i = 0; i < 6; i++) {

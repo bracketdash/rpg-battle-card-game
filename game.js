@@ -300,8 +300,9 @@
 
   function newRun(hero, random, mode = "normal") {
     const steps = RIVALS[mode];
-    const others = Object.keys(HEROES).filter((id) => id !== hero && !HEROES[id].boss);
-    const line = [...deal(others, steps.length - 1, random), hero === "orrin" ? "sybil" : "orrin"].map((id, i) => ({
+    const last = hero === "orrin" ? "sybil" : "orrin";
+    const others = Object.keys(HEROES).filter((id) => id !== hero && id !== last && !HEROES[id].boss);
+    const line = [...deal(others, steps.length - 1, random), last].map((id, i) => ({
       hero: id, cards: deal(POOL, steps[i].cards, random), hp: HEROES[id].hp + steps[i].hp, level: steps[i].level,
     }));
     return { mode, hero, cards: [], charms: [], hearts: HEARTS, at: 0, line, offer: deal(POOL, STARTERS.offer, random) };
@@ -312,8 +313,9 @@
     return [...deal(POOL.filter((id) => !run.cards.includes(id)), 3 - charms.length, random), ...charms];
   }
   const take = (run, id) => (CHARMS[id] ? { ...run, charms: [...run.charms, id] } : { ...run, cards: [...run.cards, id] });
-  /** The next duel of a run. You act first in the first one, then in turns. */
-  const runDuel = (run) => newDuel({ hero: run.hero, cards: run.cards, charms: run.charms }, run.line[run.at], run.at % 2);
+  /** Who acts first in the next duel of a run: you in the first one, then in turns, tries included. */
+  const runFirst = (run) => (run.at + (run.tries || 0)) % 2;
+  const runDuel = (run) => newDuel({ hero: run.hero, cards: run.cards, charms: run.charms }, run.line[run.at], runFirst(run));
 
-  return { OFFER, PICKS, newDraft, picker, pick, RIVALS, HEARTS, STARTERS, newRun, rewards, take, runDuel, REST, REST_TIME, REST_EXTRA, NIGHT, nightBonus, WHEN, newDuel, getMoves, play, idle, timeOf, copy, hitOf };
+  return { OFFER, PICKS, newDraft, picker, pick, RIVALS, HEARTS, STARTERS, newRun, rewards, take, runFirst, runDuel, REST, REST_TIME, REST_EXTRA, NIGHT, nightBonus, WHEN, newDuel, getMoves, play, idle, timeOf, copy, hitOf };
 });

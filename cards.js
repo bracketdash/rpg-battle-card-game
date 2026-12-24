@@ -136,7 +136,7 @@
     const c = CARDS[id];
     const out = [];
     if (c.cost) out.push(`Costs you ${c.cost} health.`);
-    if (c.hit) out.push(c.hits ? `Hits ${c.hits === 2 ? "twice" : c.hits + " times"} for ${c.hit}.` : `Hits for ${c.hit}.`);
+    if (c.hit) out.push(c.hits ? `Hits ${c.hits === 2 ? "twice" : c.hits + " times"}, for ${c.hit} each.` : `Hits for ${c.hit}.`);
     if (c.bonus) out.push(`${c.bonus.hit} more ${IF[c.bonus.when]}.`);
     if (c.crush) out.push("Goes straight through Guard.");
     if (c.push) out.push(`Pushes the foe back ${s(c.push, "beat")}.`);

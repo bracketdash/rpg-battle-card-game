@@ -8,7 +8,7 @@
     <link rel="icon" href="https://bracketdash.github.io/hatchlings/images/egg.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/playset@1/playset.css" />
     <link rel="stylesheet" href="https://bracketdash.github.io/hatchlings/plugs.css" />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=6a1dec18" />
     <script>try { document.documentElement.dataset.psTheme = localStorage.getItem("ps-theme") || "auto"; } catch (e) { document.documentElement.dataset.psTheme = "auto"; }</script>
     <meta name="theme-color" content="#28343f" />
   </head>
@@ -60,7 +60,7 @@
       </header>
       <div class="ps-container ps-panes" id="setup">
         <div class="ps-pane">
-          <h2 class="ps-sr-only">Choose a hero</h2>
+          <h2 class="ps-sr-only" id="setup-title" tabindex="-1">Choose a hero</h2>
           <div id="mode" class="ps-segmented--block"></div>
           <p class="ps-hint" id="mode-hint"></p>
           <div id="target" class="ps-segmented--block"></div>
@@ -77,7 +77,7 @@
 
       <div class="ps-container ps-panes" id="picking" hidden>
         <div class="ps-pane">
-          <p class="ps-turn" id="pick-status" aria-live="polite"></p>
+          <p class="ps-turn" id="pick-status" tabindex="-1" aria-live="polite"></p>
           <ol class="ladder" id="ladder"></ol>
           <p class="ps-hint" id="pick-lead"></p>
           <div class="cards" id="offer" role="group" aria-label="Cards to choose from"></div>
@@ -92,7 +92,7 @@
 
       <div class="ps-container ps-panes" id="duel" hidden>
         <div class="ps-pane ps-pane--sticky">
-          <p class="ps-turn" id="status" aria-live="polite"></p>
+          <p class="ps-turn" id="status" tabindex="-1" aria-live="polite"></p>
           <div class="arena" id="arena">
             <div class="fighter" id="fighter-1"><div class="fighter__in"></div><div class="floats" aria-hidden="true"></div></div>
             <div class="mini" id="mini-1" role="group"></div>
@@ -136,10 +136,10 @@
     <script src="https://cdn.jsdelivr.net/npm/playset@1/playset.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/playset@1/plugins/utils/playset-utils.js"></script>
     <script src="https://bracketdash.github.io/hatchlings/speed.js"></script>
-    <script src="cards.js"></script>
-    <script src="game.js"></script>
-    <script src="ai.js"></script>
-    <script src="art.js"></script>
-    <script src="app.js"></script>
+    <script src="cards.js?v=c85ae443"></script>
+    <script src="game.js?v=8e0eddf2"></script>
+    <script src="ai.js?v=cd4990c3"></script>
+    <script src="art.js?v=cf9e35f7"></script>
+    <script src="app.js?v=7c6fd0c4"></script>
   </body>
 </html>

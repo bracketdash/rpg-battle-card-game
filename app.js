@@ -109,6 +109,7 @@
   const open = (id) => !HEROES[id].boss || Object.keys(app.wins).length > 0;
 
   function renderSetup() {
+    startCtl.reset();
     const duel = app.mode === "duel";
     $("mode-hint").textContent = duel
       ? "Two heroes, then draft four cards each. Against a friend or the AI."
@@ -149,7 +150,13 @@
     renderSetup();
     $("heroes").querySelector(`[data-hero="${id}"]`).focus({ preventScroll: true });
   });
-  $("start").addEventListener("click", () => {
+  // Starting afresh gives up the game that was left, so ask first if a Gauntlet was under way.
+  const startCtl = Playset.confirm($("start"), {
+    again: "Give up the run you left?",
+    when: () => !!app.run && app.run.at > 0 && app.run.at < app.run.line.length && app.run.hearts > 0,
+    onConfirm: start,
+  });
+  function start() {
     stop();
     selected = null;
     app.duel = app.draft = app.run = null;
@@ -168,7 +175,7 @@
       app.draft = RBC.newDraft(random, Math.floor(random() * 2));
     }
     show("picking");
-  });
+  }
   $("resume").addEventListener("click", () => {
     app.mode = app.run ? "gauntlet" : "duel";
     modeCtl.set?.(app.mode);
@@ -180,6 +187,7 @@
   function renderPicking() {
     const run = inRun() ? app.run : null;
     const d = app.draft;
+    const held = $("offer").contains(document.activeElement) ? document.activeElement.dataset.id : null;
     $("ladder").hidden = !run;
     if (run) {
       $("ladder").innerHTML = ladder(run);
@@ -190,7 +198,7 @@
       const ai = isAi(0);
       $("pick-status").innerHTML = ai && need && !won && !lost ? `${HEROES[run.hero].name} is choosing…` : won ? (run.helped ? "The Gauntlet is won!" : "You won the Gauntlet!") : lost ? "Your run ends here" : need ? (run.cards.length ? "Choose your reward" : `Choose ${need} cards to begin`) : `Rival ${run.at + 1} of ${run.line.length}: ${HEROES[foe.hero].name}`;
       $("pick-lead").textContent = won
-        ? `${HEROES[run.hero].name} beat all six rivals${run.mode === "hard" ? " on Hard" : ""}${run.hearts === RBC.HEARTS ? " without losing a heart" : ""}.${run.helped ? " The AI helped, so there’s no star for this one." : run.mode === "normal" ? " Next, try Hard, or Orrin." : ""}`
+        ? `${HEROES[run.hero].name} beat all six rivals${run.mode === "hard" ? " on Hard" : ""}${run.hearts === RBC.HEARTS ? " without losing a heart" : ""}.${run.helped ? " The AI helped, so there’s no star for this one." : run.mode === "hard" ? "" : run.hero === "orrin" ? " Next, try Hard." : " Next, try Hard, or Orrin."}`
         : lost ? `${HEROES[run.hero].name} beat ${run.at} of six rivals. A new run brings new cards and new rivals.`
         : need ? (run.cards.length ? "It stays with you for the rest of the run." : `${HEROES[run.hero].name} has four cards already. These join them for the whole run.`)
         : `${HEROES[foe.hero].name} has ${foe.hp} health and thinks at ${NAMES[foe.level]}. ${HEROES[foe.hero].says}`;
@@ -214,6 +222,7 @@
       $("fight").textContent = "Start the duel";
       $("decks").innerHTML = [0, 1].map((p) => `<h2>${seat(p)}</h2><p class="ps-hint">${HEROES[app.fighters[p]].says}</p>${cardList([...HEROES[app.fighters[p]].cards, ...d.picks[p]])}`).join("");
     }
+    if (held) $("offer").querySelector(`[data-id="${held}"]`)?.focus({ preventScroll: true });
     $("take").disabled = !selected;
     $("quit").hidden = !!run && (run.at === run.line.length || run.hearts === 0); // the big button says it then
     placeWho();
@@ -222,7 +231,7 @@
   }
   const about = (id) => (CHARMS[id] ? `<b>${CHARMS[id].name}</b> (charm). ${CHARMS[id].says}` : `<b>${CARDS[id].name}</b> (${beats(CARDS[id].time)}). ${describe(id)}`);
   function ladder(run) {
-    return run.line.map((r, i) => `<li class="${i < run.at ? "is-beaten" : i === run.at ? "is-next" : ""}" style="--hero: var(--ps-piece-${HEROES[r.hero].color})">${portrait(r.hero)}<span class="ps-sr-only">${HEROES[r.hero].name}${i < run.at ? ", beaten" : i === run.at ? ", next" : ""}</span></li>`).join("") + `<li class="hearts"><span class="ps-sr-only">${run.hearts} hearts left</span>${[0, 1, 2].map((i) => `<span class="${i < run.hearts ? "" : "is-lost"}">${ICONS.heart}</span>`).join("")}</li>`;
+    return run.line.map((r, i) => `<li class="${i < run.at ? "is-beaten" : i === run.at ? "is-next" : ""}" style="--hero: var(--ps-piece-${HEROES[r.hero].color})">${portrait(r.hero)}<span class="ps-sr-only">${HEROES[r.hero].name}${i < run.at ? ", beaten" : i === run.at ? ", next" : ""}</span></li>`).join("") + `<li class="hearts"><span class="ps-sr-only">${run.hearts} ${run.hearts === 1 ? "heart" : "hearts"} left</span>${[0, 1, 2].map((i) => `<span class="${i < run.hearts ? "" : "is-lost"}">${ICONS.heart}</span>`).join("")}</li>`;
   }
 
   function takeCard() {
@@ -291,7 +300,7 @@
         app.run = null;
         return show("setup");
       }
-      app.duel = { a: { hero: run.hero, cards: run.cards, charms: run.charms }, b: run.line[run.at], first: (run.at + (run.tries || 0)) % 2, moves: [] };
+      app.duel = { a: { hero: run.hero, cards: run.cards, charms: run.charms }, b: run.line[run.at], first: RBC.runFirst(run), moves: [] };
     } else app.duel = { a: { hero: app.fighters[0], cards: app.draft.picks[0] }, b: { hero: app.fighters[1], cards: app.draft.picks[1] }, first: app.draft.first, moves: [] };
     selected = null;
     show("duel");
@@ -445,7 +454,7 @@
     }
     const f = forecast(s, selected);
     const foe = nameOf(1 - s.turn);
-    const what = selected === REST ? `<b>Catch your breath</b> (${beats(f.lands - s.t)}). Pick up ${s.players[s.turn].spent.length} cards. Hits on you do 2 more until then.` : `<b>${CARDS[selected].name}</b>. ${describe(selected)}`;
+    const what = selected === REST ? `<b>Catch your breath</b> (${beats(f.lands - s.t)}). Pick up ${s.players[s.turn].spent.length} ${s.players[s.turn].spent.length === 1 ? "card" : "cards"}. Hits on you do 2 more until then.` : `<b>${CARDS[selected].name}</b>. ${describe(selected)}`;
     const c = CARDS[selected];
     let then;
     if (f.sure && f.wins) then = `<b class="good">This wins the duel.</b>`;
@@ -784,6 +793,7 @@
 
   /* ---------- the screens ---------- */
 
+  let started = false; // the first screen leaves the keyboard alone
   function show(screen) {
     clearTimeout(timer);
     if (playing) cancelAnimationFrame(playing.frame);
@@ -802,6 +812,10 @@
       next();
     }
     scrollTo(0, 0);
+    // The button that was tapped is gone: put the keyboard at the top of the new screen.
+    const at = document.activeElement;
+    if (started && (!at || at === document.body || !at.offsetParent)) $({ setup: "setup-title", picking: "pick-status", duel: "status" }[screen]).focus({ preventScroll: true });
+    started = true;
   }
 
   let first = app.screen;
