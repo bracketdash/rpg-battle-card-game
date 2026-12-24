@@ -1,223 +1,116 @@
-/*
- * RPG Battle Card Game: the AI.
- *
- * Looks one action ahead using the engine itself (with reactions switched off,
- * since it can't see other hands) and scores the outcome. It only ever reads
- * its own hand plus public information.
- */
+/* RPG Battle Card Game: the computer player. It sees what a person sees, tries every line a few
+   choices deep, and keeps the best. Lower levels look less far and sometimes pick a lesser card. */
 (function (root, factory) {
   const node = typeof module === "object" && module.exports;
-  const mod = factory(node ? require("./engine.js") : root.RBC.engine, node ? require("playset/utils").random : root.Playset.random);
-  if (typeof module === "object" && module.exports) module.exports = mod;
-  else root.RBC.ai = mod;
-})(typeof self !== "undefined" ? self : this, function (E, Random) {
+  const mod = factory(node ? Object.assign({}, require("./cards.js"), require("./game.js")) : root.RBC);
+  if (node) module.exports = mod;
+  else Object.assign(root.RBC, mod);
+})(typeof self !== "undefined" ? self : this, function (G) {
   "use strict";
+  const { CARDS, REST } = G;
 
-  const LEADER_BIAS = 0.5;
-  const NOISE = { easy: 6, normal: 1.5, hard: 0 };
+  /* depth: choices ahead, both players' counted. slip: how far off its judgment can be, in points of health. */
+  const LEVELS = {
+    low: { depth: 1, slip: 7 },
+    mid: { depth: 3, slip: 2.5 },
+    sharp: { depth: 4, slip: 1.5 }, // only in the Gauntlet
+    high: { depth: 6, slip: 0 },
+  };
+  const WIN = 1000;
 
-  // Its own random numbers, so the AI never disturbs the game's.
-  function rngFor(s) {
-    const next = Random.seeded(((s.rng ^ (s.turn * 2654435761) ^ (s.picksMade * 97)) >>> 0) % 2147483646 + 1);
-    next();
-    return next;
+  const WORTH = {}; // a rough value for each card, used for what's still to land and for what's in hand
+  for (const id in CARDS) {
+    const c = CARDS[id];
+    WORTH[id] =
+      (c.hit || 0) * (c.hits || 1) + (c.push || 0) * 1.6 + (c.stop ? 2 : 0) + (c.burn || 0) + (c.heal || 0) * 0.9 +
+      (c.charge || 0) * 0.8 + (c.haste || 0) * 1.3 + (c.recover || 0) * 1.1 +
+      (c.guard ? c.guard[0] * 0.9 : 0) + (c.dodge ? 4 : 0) + (c.parry ? 4 + c.parry[0] * 0.5 : 0) - (c.cost || 0);
   }
 
-  // Low HP is worth more per point: it is the difference between standing and KO.
-  function hpValue(hp) {
-    return hp + 8 * (1 - Math.exp(-hp / 5));
-  }
-
-  const FLAT_VALUE = { absorb: 0.8, discard: 0.9, draw: 0.6, steal: 1.1, dodge: 1.6, counter: 2.0 };
-
-  /** What a card in hand is worth: roughly what its best user could do with it. */
-  function cardValue(def, standing, enemies) {
-    const maxStr = Math.max(0, ...standing.map((c) => E.effStat(c, "str")));
-    const maxMag = Math.max(0, ...standing.map((c) => c.mag));
-    switch (def.type) {
-      case "attack":
-        return 0.4 + 0.35 * maxStr * def.mult;
-      case "attackAll":
-        return 0.4 + 0.25 * maxStr * def.mult * Math.max(1, enemies);
-      case "heal":
-      case "healAll":
-        return 0.4 + 0.2 * maxMag * def.mult;
-      case "revive":
-        return 0.6 + 0.2 * maxMag * def.mult;
-      default:
-        return FLAT_VALUE[def.type] || 1;
+  function side(p, t) {
+    let v = p.hp - p.burn * 0.9 + p.charge * 0.7 + p.haste * 1.1;
+    v += p.hand.length * 0.55; // a card in hand saves some of the next breath
+    v -= (p.ready - t) * 1.5; // time spent is time the foe has
+    if (p.doing !== null) v += p.doing === REST ? (p.spent.length * 0.55) - 1 : WORTH[p.doing] * 0.85;
+    if (p.stance && p.stance.until > t) {
+      const left = Math.min(4, p.stance.until - t);
+      v += p.stance.kind === "guard" ? p.stance.n * left * 0.16 : 1 + left * 0.7;
     }
-  }
-
-  function sideValue(s, p) {
-    const pl = s.players[p];
-    if (pl.eliminated) return 0;
-    let v = 0;
-    const standing = pl.chars.filter((c) => !c.isKO);
-    const enemies = E.opponents(s, p).reduce((a, o) => a + s.players[o].chars.filter((c) => !c.isKO).length, 0);
-    const hasRevive = pl.hand.some((c) => E.cardDef(c).type === "revive");
-    pl.chars.forEach((ch) => {
-      if (ch.isKO) v += hasRevive ? 4 : 1;
-      else v += 16 + hpValue(ch.hp) + 1.6 * (E.effStat(ch, "str") + ch.mag);
-    });
-    pl.hand.forEach((c) => {
-      v += cardValue(E.cardDef(c), standing, enemies);
-    });
     return v;
   }
-
-  function evaluate(s, p) {
-    if (s.phase === "over") return s.winner === p ? 10000 : -10000;
-    let v = sideValue(s, p);
-    const opps = E.opponents(s, p);
-    const vals = opps.map((o) => sideValue(s, o));
-    if (vals.length === 1) return v - vals[0];
-    // Free-for-all: hurting the strongest rival matters most, so nobody turtles to victory.
-    const mean = vals.reduce((a, b) => a + b, 0) / vals.length || 1;
-    vals.forEach((x) => {
-      v -= x * (0.5 + (LEADER_BIAS * x) / mean);
-    });
-    return v;
+  /** How a duel looks for player `me`, in points of health or so. */
+  function judge(s, me) {
+    if (s.over) return s.winner === null ? 0 : s.winner === me ? WIN - s.t : s.t - WIN;
+    return side(s.players[me], s.t) - side(s.players[1 - me], s.t);
   }
 
-  function absorbPlan(s, card) {
-    const actor = E.currentActor(s);
-    const cap = E.cardPower(E.cardDef(card), actor);
-    let budget = Math.min(cap, actor.hp - 1);
-    const donors = E.targetsFor(s, card)
-      .options.slice()
-      .sort((a, b) => s.players[a.p].chars[a.c].hp - s.players[b.p].chars[b.c].hp);
-    const plan = [];
-    donors.forEach((d) => {
-      if (budget <= 0) return;
-      const amt = Math.min(budget, d.max);
-      plan.push({ c: d.c, amt });
-      budget -= amt;
-    });
-    return plan;
-  }
-
-  /** Every distinct action the current actor could take. */
-  function candidates(s) {
-    const out = [{ type: "pass" }];
-    const seen = new Set();
-    s.players[s.current].hand.forEach((card) => {
-      const key = E.cardDef(card).key;
-      if (seen.has(key) || !E.isPlayable(s, card)) return;
-      seen.add(key);
-      const tg = E.targetsFor(s, card);
-      if (tg.kind === "donors") {
-        const donors = absorbPlan(s, card);
-        if (donors.length) out.push({ type: "play", cardId: card.id, donors });
-      } else if (tg.kind === "none") {
-        out.push({ type: "play", cardId: card.id });
+  function search(s, me, depth, alpha, beta) {
+    if (s.over || depth === 0) return judge(s, me);
+    const mine = s.turn === me;
+    let best = mine ? -Infinity : Infinity;
+    for (const { next } of ordered(s)) {
+      const v = search(next, me, depth - 1, alpha, beta);
+      if (mine) {
+        if (v > best) best = v;
+        if (best > alpha) alpha = best;
       } else {
-        tg.options.forEach((t) => out.push({ type: "play", cardId: card.id, target: t }));
+        if (v < best) best = v;
+        if (best < beta) beta = best;
       }
-    });
-    return out;
-  }
-
-  function chooseDraft(s) {
-    const rng = rngFor(s);
-    const me = E.drafter(s);
-    const team = s.players[me].chars;
-    const hasHealer = team.some((c) => c.mag >= 3);
-    const hasHitter = team.some((c) => c.str >= 3);
-    let best = null;
-    s.pool.forEach((key) => {
-      const c = E.CHAR_BY_KEY[key];
-      let score = c.hp * 0.5 + (c.str + c.mag) * 2 + rng() * 4;
-      if (!hasHealer && c.mag >= 3) score += 3;
-      if (!hasHitter && c.str >= 3) score += 3;
-      if (!best || score > best.score) best = { key, score };
-    });
-    return { type: "pick", key: best.key };
-  }
-
-  function chooseReaction(s) {
-    const pend = s.pending;
-    const t = pend.awaiting;
-    const pl = s.players[t.p];
-    const target = pl.chars[t.c];
-    const attacker = s.players[pend.attacker.p].chars[pend.attacker.c];
-    const dodges = E.countByType(pl.hand, "dodge");
-    const counters = E.countByType(pl.hand, "counter");
-    const dmg = E.hitDamage(s, t); // after armor
-    const lethal = dmg >= target.hp;
-    const diff = pl.difficulty || "normal";
-    if (diff === "easy") {
-      const rng = rngFor(s);
-      if (rng() < 0.5) return { type: "react", choice: "none" };
+      if (alpha >= beta) break;
     }
-    const counterKills = !attacker.isKO && pend.dmg >= attacker.hp;
-    if (counters && (counterKills || lethal || pend.dmg >= 5)) return { type: "react", choice: "counter" };
-    // Vex's Riposte makes every dodge an attack too
-    const dodgeBar = target.key === "vex" ? 2 : Math.max(4, Math.ceil(target.hp * 0.35));
-    if (dodges && (lethal || dmg >= dodgeBar)) return { type: "react", choice: "dodge" };
-    if (counters && pend.dmg >= 3 && dodges === 0 && pl.hand.length >= 4)
-      return { type: "react", choice: "counter" };
-    return { type: "react", choice: "none" };
+    return best;
+  }
+  /** Every move with what follows, the likeliest first, which lets the search skip more. */
+  function ordered(s) {
+    const who = s.turn;
+    return G.getMoves(s).map((move) => {
+      const next = G.play(s, move);
+      return { move, next, v: judge(next, who) };
+    }).sort((a, b) => b.v - a.v);
   }
 
-  /**
-   * The free trade (discard 2, draw 1). The AI can't see the deck, so it doesn't
-   * look ahead: it trades only when the acting champion has nothing to play,
-   * giving up its two least useful cards, and never a Dodge or Counter.
-   */
-  function chooseTrade(s, all) {
-    if (!E.canTrade(s) || all.length > 1) return null;
-    const pl = s.players[s.current];
-    const standing = pl.chars.filter((c) => !c.isKO);
-    const enemies = E.opponents(s, s.current).reduce(
-      (a, o) => a + s.players[o].chars.filter((c) => !c.isKO).length,
-      0,
-    );
-    const worst = pl.hand
-      .filter((c) => E.TYPE_INFO[E.cardDef(c).type].group !== "reaction")
-      .map((c) => ({ c, v: cardValue(E.cardDef(c), standing, enemies) }))
-      .sort((a, b) => a.v - b.v)
-      .slice(0, E.TRADE_COST);
-    if (worst.length < E.TRADE_COST) return null;
-    return { type: "trade", cardIds: worst.map((w) => w.c.id) };
+  /** Every move with its score for the player to act, best first. */
+  function scoreMoves(s, depth) {
+    const me = s.turn;
+    return ordered(s)
+      .map(({ move, next }) => ({ move, score: search(next, me, depth - 1, -Infinity, Infinity) }))
+      .sort((a, b) => b.score - a.score);
   }
 
-  function choosePlay(s) {
-    const me = s.current;
-    const diff = s.players[me].difficulty || "normal";
-    const noise = NOISE[diff] != null ? NOISE[diff] : NOISE.normal;
-    const rng = rngFor(s);
-    const all = candidates(s);
-    if (diff !== "easy") {
-      const trade = chooseTrade(s, all);
-      if (trade) return trade;
-    }
-    // Easy CPUs blunder now and then: a random (non-pass) move.
-    if (diff === "easy" && all.length > 1 && rng() < 0.35) {
-      return all[1 + Math.floor(rng() * (all.length - 1))];
+  /** The move a level would play. `random` gives numbers from 0 to 1. */
+  function choose(s, level = "high", random = Math.random) {
+    const { depth, slip } = typeof level === "string" ? LEVELS[level] : level;
+    const me = s.turn;
+    if (slip) {
+      const moves = scoreMoves(s, depth).map((m) => ({ ...m, score: m.score + (random() - random()) * slip }));
+      return moves.sort((a, b) => b.score - a.score)[0].move;
     }
     let best = null;
-    all.forEach((action) => {
-      let next;
-      try {
-        next = E.dispatch(s, action, { noReactions: true });
-      } catch (e) {
-        return;
+    let alpha = -Infinity;
+    for (const { move, next } of ordered(s)) {
+      const v = search(next, me, depth - 1, alpha, Infinity);
+      if (best === null || v > alpha) {
+        best = move;
+        alpha = Math.max(alpha, v);
       }
-      let score = evaluate(next, me) + (rng() - 0.5) * noise;
-      if (action.type === "pass") score -= 0.5; // mild bias toward doing something
-      if (!best || score > best.score) best = { action, score };
-    });
-    return best ? best.action : { type: "pass" };
+    }
+    return best;
   }
 
-  /** Pick the next action for whichever player must decide now. */
-  function chooseAction(s) {
-    if (s.phase === "draft") return chooseDraft(s);
-    if (s.phase !== "play") return null;
-    if (s.pending && s.pending.awaiting) return chooseReaction(s);
-    return choosePlay(s);
+  /* How good each card is to draft: how often the side holding it won, over thousands of duels the
+     computer played against itself with random cards. */
+  const DRAFT = { parry: 59, shield: 57, sidestep: 55, quickstep: 55, ironwall: 54, dart: 53, twin: 53, warcry: 52, jab: 52, shove: 52, desperate: 51, shatter: 50, ambush: 50, potion: 49, secondwind: 49, meteor: 49, hammer: 49, interrupt: 48, cleave: 48, drain: 48, punish: 48, slash: 47, trip: 47, finale: 47 };
+  const GUARDS = new Set(["shield", "ironwall", "sidestep", "parry"]);
+
+  /** The card a level would draft: a good one, though it won't take a third way to defend itself. */
+  function choosePick(d, level, random = Math.random) {
+    const mine = d.picks[G.picker(d)];
+    const wide = { low: 14, mid: 6, high: 2 }[level] || 0;
+    const value = (id) => DRAFT[id] - (GUARDS.has(id) && mine.filter((x) => GUARDS.has(x)).length > 1 ? 8 : 0) + random() * wide;
+    return d.offer.filter((id) => !d.picks[0].includes(id) && !d.picks[1].includes(id))
+      .map((id) => ({ id, v: value(id) })).sort((a, b) => b.v - a.v)[0].id;
   }
 
-  return { chooseAction, evaluate, candidates, absorbPlan, chooseTrade };
+  return { DRAFT, choosePick, LEVELS, WORTH, judge, scoreMoves, choose };
 });

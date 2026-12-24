@@ -1,735 +1,777 @@
-/* RPG Battle Card Game: the page. The rules are in engine.js and the AI in ai.js;
-   this file draws the battle and runs the turns.
-
-   One game is saved under "rpg-battle" (with who plays each side, the new-game
-   choice and the options), so a reload carries on where you were. */
+/* RPG Battle Card Game: the page. The rules are in game.js, the cards in cards.js, the computer
+   player in ai.js and the drawings in art.js. */
 (function () {
   "use strict";
-
-  const E = window.RBC.engine;
-  const AI = window.RBC.ai;
-
-  const KEY = "rpg-battle";
-  const NAMES = ["P1", "P2"];
-  const SIDE_COLOR = ["blue", "orange"];
-  const AI_LEVEL = { low: "easy", medium: "normal", high: "hard" }; // the names ai.js uses
-  const TEAMS = [{ id: "draft", name: "Draft" }, { id: "random", name: "Random" }];
-  // How long the AI waits before it acts, and the pause after each of its moves.
-  const SPEEDS = [{ think: 650, gap: 550 }, { think: 280, gap: 240 }, { think: 0, gap: 0 }];
-  const DEFAULTS = { seats: ["manual", "medium"], setup: { teams: "draft" }, options: { speed: 0 } };
-
-  // Each champion's color, from the piece tokens, and a small drawn icon.
-  const CHAMP_COLOR = { vex: "pink", kalen: "blue", anya: "green", sera: "yellow", gideon: "red", mystra: "purple", sybil: "teal", thorne: "orange" };
-  const ICONS = {
-    vex: '<path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/>',
-    kalen: '<path d="M15.5 2H22v6.5L11 19.5l1.5 1.5-1.5 1.5-2.5-2.5-3.5 3.5L2.5 21l3.5-3.5L3.5 15 5 13.5 6.5 15z"/>',
-    anya: '<path d="M21.5 2.5l-1 6-2-1.6L5.6 19.8 7 21.2l-3 .8.8-3 1.4 1.4L19.1 5.5 17.5 3.5z"/>',
-    sera: '<path d="M12 2l8.5 3.2v6.3c0 5.2-3.6 9.4-8.5 10.5C7.1 20.9 3.5 16.7 3.5 11.5V5.2z"/>',
-    gideon: '<path d="M5 22V3h1.8v1H19l-2.6 4.5L19 13H6.8v9z"/>',
-    mystra: '<path d="M12 1.5l1.7 6.2 5.7-3.1-3.1 5.7 6.2 1.7-6.2 1.7 3.1 5.7-5.7-3.1-1.7 6.2-1.7-6.2-5.7 3.1 3.1-5.7-6.2-1.7 6.2-1.7-3.1-5.7 5.7 3.1z"/>',
-    sybil: '<path d="M14.5 2.3A9.8 9.8 0 1 0 21.7 15 8 8 0 0 1 14.5 2.3z"/>',
-    thorne: '<path d="M3 4h12v6H11v11H7V10H3zM16 5h3.5L21 7l-1.5 2H16z"/>',
-  };
-  // Each kind of card gets a color and an icon of its own.
-  const GROUP_COLOR = { attack: "red", heal: "green", absorb: "teal", revive: "yellow", trick: "purple", reaction: "blue" };
-  const GROUP_ICON = {
-    attack: '<path d="M19 2h3v3L10.5 16.5l1.5 1.5-1.5 1.5-2-2-4 4L2.5 19.5l4-4-2-2L6 12l1.5 1.5z"/>',
-    heal: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
-    absorb: '<path d="M12 3a9 9 0 1 1-9 9h3a6 6 0 1 0 6-6v3L7.5 4.5 12 0z"/>',
-    revive: '<path d="M11 2h2v5h-2zM11 17h2v5h-2zM2 11h5v2H2zM17 11h5v2h-5zM12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/>',
-    trick: '<path d="M4 3h11l5 5v13H4zM14 4v5h5"/>',
-    reaction: '<path d="M4 12l7-8v5h9v6h-9v5z"/>',
-  };
-  const svg = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
-
+  const { CARDS, HEROES, POOL, CHARMS, describe, portrait, ICONS, REST } = RBC;
   const $ = (id) => document.getElementById(id);
-  const els = {
-    status: $("status"), facts: $("facts"), field: $("field"), pool: $("pool"), parties: [$("party-0"), $("party-1")],
-    hint: $("hint"), hand: $("hand"),
-    skip: $("skip"), trade: $("trade"), undo: $("undo"), play: $("play"),
-    dodge: $("dodge"), counter: $("counter"), take: $("take"), cancel: $("cancel"), again: $("again"),
-    seats: $("seats"), results: $("results"), teams: $("teams"), teamsHint: $("teams-hint"), newGame: $("new"), speed: $("speed"),
+  const KEY = "rpg-battle-2";
+  const NAMES = { low: "Low", mid: "Mid", sharp: "Sharp", high: "High" };
+  const random = Math.random;
+  const beats = (n) => n + (n === 1 ? " beat" : " beats");
+  const rate = () => window.AnimationSpeed?.rate() ?? 1;
+
+  /* ---------- what's going on ----------
+     app.screen: setup, picking (a draft, or a Gauntlet's cards) or duel.
+     app.duel: { a, b, first, moves }, enough to play it all again; `steps` below is made from it. */
+  const fresh = () => ({ mode: "gauntlet", level: "normal", seats: ["manual", "mid"], heroes: ["vex", "any"], screen: "setup", draft: null, run: null, duel: null, wins: {} });
+  const app = Object.assign(fresh(), Playset.store.read(KEY, {}));
+  let steps = []; // [{ state, log }], one for each move, the first for the start
+  let selected = null; // the card picked but not played yet
+  let target = 0; // whose hero is being chosen, on the setup screen
+  let advice = null; // the move a Hint found
+  let timer = null; // the computer's next move
+  const save = () => Playset.store.write(KEY, app);
+
+  const now = () => steps[steps.length - 1].state;
+  const inRun = () => !!app.run && app.mode === "gauntlet";
+  const isAi = (who) => (inRun() ? who === 1 : app.seats[who] !== "manual");
+  const levelOf = (who) => (inRun() ? app.run.line[app.run.at].level : app.seats[who]);
+  /** The side whose hand is on the table: the player to act, or the person when the computer acts. */
+  const viewer = () => {
+    const s = now();
+    if (!isAi(s.turn)) return s.turn;
+    return isAi(1 - s.turn) ? s.turn : 1 - s.turn;
   };
+  const nameOf = (who) => HEROES[now().players[who].hero].name;
 
-  const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
-  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const pickFrom = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
-
-  /* ------------------------------------------------------------ saving */
-
-  /** A saved game is only used if it still looks like one; anything else starts fresh. */
-  function validState(s) {
-    if (!s || typeof s !== "object" || !Array.isArray(s.players) || s.players.length !== 2) return false;
-    if (!["draft", "play", "over"].includes(s.phase) || !Array.isArray(s.deck) || !Array.isArray(s.discard) || !Array.isArray(s.pool)) return false;
-    const cards = [s.deck, s.discard].concat(s.players.map((p) => p.hand));
-    if (!cards.every((list) => Array.isArray(list) && list.every((c) => c && E.CARD_BY_KEY[c.key]))) return false;
-    if (!s.players.every((p) => Array.isArray(p.chars) && p.chars.every((c) => c && E.CHAR_BY_KEY[c.key] && c.hp >= 0 && c.hp <= c.maxHP))) return false;
-    return s.phase === "draft" || E.cardCount(s) === 100;
+  function replay() {
+    const { a, b, first, moves } = app.duel;
+    steps = [{ state: RBC.newDuel(a, b, first), log: [] }];
+    for (const move of moves) {
+      const log = [];
+      steps.push({ state: RBC.play(now(), move, log), log });
+    }
   }
 
-  function load() {
-    const saved = Playset.store.read(KEY, {});
-    const seatIds = ["manual", "low", "medium", "high"];
-    const seats = Array.isArray(saved.seats) ? [0, 1].map((p) => pickFrom(saved.seats[p], seatIds, DEFAULTS.seats[p])) : DEFAULTS.seats.slice();
-    const setup = { teams: pickFrom((saved.setup || {}).teams, TEAMS.map((t) => t.id), DEFAULTS.setup.teams) };
-    const speed = (saved.options || {}).speed;
-    const options = { speed: SPEEDS[speed] ? speed : 0 };
-    return { seats, setup, options, state: validState(saved.state) ? saved.state : null };
+  /* ---------- cards ---------- */
+
+  function kindOf(c) {
+    if (c.guard || c.dodge || c.parry) return "guard";
+    if (c.hit) return "hit";
+    if (c.heal) return "heal";
+    return "trick";
+  }
+  const WHEN_SHORT = { resting: "if resting", slow: "if slow", stance: "if guarding", guarded: "if you guard", behind: "if behind", hurt: "if half down", burning: "if burning", last: "if last card" };
+  function effects(c) {
+    const out = [];
+    const add = (icon, text) => out.push(`<span class="fx fx--${icon}">${ICONS[icon]}${text}</span>`);
+    if (c.hit) add("hit", c.hits ? `${c.hit}×${c.hits}` : c.hit);
+    if (c.guard) add("guard", c.guard[0]);
+    if (c.dodge) add("dodge", "");
+    if (c.parry) add("parry", c.parry[0]);
+    if (c.push) add("push", c.push);
+    if (c.stop) add("stop", "");
+    if (c.burn) add("burn", c.burn);
+    if (c.heal) add("heal", c.heal);
+    if (c.charge) add("charge", "+" + c.charge);
+    if (c.haste) add("haste", c.haste);
+    if (c.recover) add("recover", c.recover);
+    if (c.cost) add("cost", "−" + c.cost);
+    return out.join("");
+  }
+  /** What a card says under its icons, when icons can't. */
+  function small(c) {
+    if (c.bonus) return `+${c.bonus.hit} ${WHEN_SHORT[c.bonus.when]}`;
+    if (c.guard) return "for " + beats(c.guard[1]);
+    if (c.dodge) return "for " + beats(c.dodge);
+    if (c.parry) return "for " + beats(c.parry[1]);
+    return "";
+  }
+  function cardHtml(id, { time, attrs = "", classes = "", mark = "", label = "" } = {}) {
+    if (CHARMS[id])
+      return `<button type="button" class="card card--charm ${classes}" data-id="${id}" ${attrs} aria-label="${CHARMS[id].name}, a charm. ${CHARMS[id].says} ${label}"><span class="card__name">${CHARMS[id].name}</span><span class="card__fx">${ICONS.charm}</span><span class="card__small">Charm</span></button>`;
+    if (id === REST)
+      return `<button type="button" class="card card--rest ${classes}" data-id="rest" ${attrs} aria-label="Catch your breath, ${beats(time)}. Pick up all your spent cards. ${label}"><span class="card__time">${time}</span><span class="card__name">Catch your breath</span><span class="card__fx">${ICONS.recover}</span><span class="card__small">${mark}</span></button>`;
+    const c = CARDS[id];
+    const t = time ?? c.time;
+    return `<button type="button" class="card card--${kindOf(c)} ${classes}" data-id="${id}" ${attrs} aria-label="${c.name}, ${beats(t)}. ${describe(id)} ${label}"><span class="card__time${t < c.time ? " is-quick" : ""}">${t}</span><span class="card__name">${c.name}</span><span class="card__fx">${effects(c)}</span><span class="card__small">${small(c)}</span>${mark}</button>`;
   }
 
-  const game = Object.assign(load(), {
-    undo: [],         // states earlier this turn, for Undo
-    selected: null,   // the card picked to play (its id)
-    trading: null,    // the cards picked to trade away, while trading
-    note: null,       // one message for the hint line, until the next tap: { text, error }
-    busy: false,      // the AI is playing
-    token: 0,         // bumped to cancel the AI's turn
+  /* ---------- choosing heroes ---------- */
+
+  const modeCtl = Playset.choice($("mode"), {
+    label: "How to play", value: app.mode,
+    options: [{ id: "gauntlet", name: "Gauntlet" }, { id: "duel", name: "Duel" }],
+    onPick: (id) => { app.mode = id; target = 0; save(); renderSetup(); },
+  });
+  const levelCtl = Playset.choice($("levels"), {
+    label: "How hard the Gauntlet is", value: app.level,
+    options: [{ id: "normal", name: "Normal" }, { id: "hard", name: "Hard" }],
+    onPick: (id) => { app.level = id; save(); renderSetup(); },
+  });
+  const targetCtl = Playset.choice($("target"), {
+    label: "Whose hero", value: "0",
+    options: [{ id: "0", name: "P1’s hero" }, { id: "1", name: "P2’s hero" }],
+    onPick: (id) => { target = +id; renderSetup(); },
+  });
+  const open = (id) => !HEROES[id].boss || Object.keys(app.wins).length > 0;
+
+  function renderSetup() {
+    const duel = app.mode === "duel";
+    $("mode-hint").textContent = duel
+      ? "Two heroes, then draft four cards each. Against a friend or the AI."
+      : "One hero, six rivals, three hearts. Every win makes you stronger.";
+    $("target").hidden = !duel;
+    $("levels").hidden = duel;
+    targetCtl.set?.(String(target));
+    const ids = [...Object.keys(HEROES), ...(duel ? ["any"] : [])];
+    if (!duel && app.heroes[0] === "any") app.heroes[0] = "vex";
+    $("heroes").innerHTML = ids.map((id) => {
+      if (id === "any")
+        return `<button type="button" class="hero" data-hero="any" aria-pressed="${app.heroes[target] === "any"}"><span class="face face--any" aria-hidden="true">?</span><b>Random</b>${tag("any")}</button>`;
+      const h = HEROES[id];
+      const won = app.wins[id];
+      return `<button type="button" class="hero" data-hero="${id}" style="--hero: var(--ps-piece-${h.color})" aria-pressed="${app.heroes[target] === id}"${open(id) ? "" : ' disabled aria-label="Locked: win a Gauntlet to play this hero"'}>${portrait(id)}<b>${open(id) ? h.name : "???"}</b>${open(id) ? "" : `<span class="hero__lock">${ICONS.lock}</span>`}${won ? `<span class="hero__won${won.hard ? " is-hard" : ""}" title="Won the Gauntlet${won.hard ? " on Hard" : ""}">${ICONS.star}<span class="ps-sr-only">Won the Gauntlet${won.hard ? " on Hard" : ""}</span></span>` : ""}${tag(id)}</button>`;
+    }).join("");
+    $("sheet").innerHTML = sheet(app.heroes[target]);
+    $("start").textContent = duel ? "Draft and duel" : `Enter the Gauntlet as ${HEROES[app.heroes[0]].name}`;
+    $("resume").hidden = !(app.draft || app.duel || app.run);
+  }
+  const tag = (id) => (app.mode !== "duel" ? "" : [0, 1].filter((p) => app.heroes[p] === id).map((p) => `<span class="hero__tag hero__tag--${p}">P${p + 1}</span>`).join(""));
+  function sheet(id) {
+    if (id === "any") return `<h2>Random hero</h2><p>You’ll find out when the draft begins.</p>`;
+    const h = HEROES[id];
+    return `<h2>${h.name} <small>${h.title}</small></h2><p><b>${h.trait}.</b> ${h.says}</p><p class="sheet__hp">${ICONS.heart} ${h.hp} health</p>${cardList(h.cards)}`;
+  }
+  const cardList = (ids) => `<ul class="list">${ids.map((id) => CHARMS[id] ? `<li><span class="card__time card__time--charm">${ICONS.charm}</span><span><b>${CHARMS[id].name}.</b> ${CHARMS[id].says}</span></li>` : `<li class="card--${kindOf(CARDS[id])}"><span class="card__time" title="${beats(CARDS[id].time)}">${CARDS[id].time}<span class="ps-sr-only"> ${CARDS[id].time === 1 ? "beat" : "beats"}</span></span><span><b>${CARDS[id].name}.</b> ${describe(id)}</span></li>`).join("")}</ul>`;
+
+  $("heroes").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-hero]");
+    if (!b) return;
+    const id = b.dataset.hero;
+    // Two different heroes: taking the other side's hero swaps them.
+    if (app.mode === "duel" && id !== "any" && app.heroes[1 - target] === id) app.heroes[1 - target] = app.heroes[target] === id ? "any" : app.heroes[target];
+    app.heroes[target] = id;
+    save();
+    renderSetup();
+    $("heroes").querySelector(`[data-hero="${id}"]`).focus({ preventScroll: true });
+  });
+  $("start").addEventListener("click", () => {
+    stop();
+    selected = null;
+    app.duel = app.draft = app.run = null;
+    if (app.mode === "gauntlet") {
+      app.run = RBC.newRun(app.heroes[0], random, app.level);
+      app.run.need = RBC.STARTERS.take;
+      app.fighters = null;
+    } else {
+      const out = app.heroes.slice();
+      for (const p of [0, 1]) {
+        if (out[p] !== "any") continue;
+        const left = Object.keys(HEROES).filter((id) => open(id) && id !== out[1 - p]);
+        out[p] = left[Math.floor(random() * left.length)];
+      }
+      app.fighters = out;
+      app.draft = RBC.newDraft(random, Math.floor(random() * 2));
+    }
+    show("picking");
+  });
+  $("resume").addEventListener("click", () => {
+    app.mode = app.run ? "gauntlet" : "duel";
+    modeCtl.set?.(app.mode);
+    show(app.duel ? "duel" : "picking");
   });
 
-  function save() {
-    Playset.store.write(KEY, { v: 1, seats: game.seats, setup: game.setup, options: game.options, state: game.state });
-  }
+  /* ---------- picking cards: the draft, and between a Gauntlet's duels ---------- */
 
-  /* ------------------------------------------------------------ who plays */
-
-  const isHuman = (p) => game.seats[p] === "manual";
-  const humans = () => [0, 1].filter(isHuman).length;
-  const over = () => game.state.phase === "over";
-  const decider = () => E.whoseDecision(game.state);
-  const humanDecides = () => !over() && decider() != null && isHuman(decider());
-  /** "You" when one person plays against the AI; P1 or P2 otherwise. */
-  const who = (p) => (humans() === 1 && isHuman(p) ? "You" : NAMES[p]);
-  /** Whose hand is on show: the person deciding, or the only person playing, or P1. */
-  function handOwner() {
-    const d = decider();
-    if (d != null && isHuman(d)) return d;
-    if (humans() === 1) return isHuman(0) ? 0 : 1;
-    return 0;
-  }
-  /** A reaction the person playing must answer now: the pending attack, or null. */
-  function reaction() {
-    const s = game.state;
-    return s.phase === "play" && s.pending && s.pending.awaiting && isHuman(s.pending.awaiting.p) ? s.pending : null;
-  }
-  /** Can the person playing take their turn's actions now (not a reaction, not the AI's turn)? */
-  const myTurn = () => !game.busy && game.state.phase === "play" && !game.state.pending && isHuman(game.state.current) && game.state.actor != null;
-
-  const cardOf = (id) => game.state.players[game.state.current].hand.find((c) => c.id === id);
-  const defOf = (card) => E.cardDef(card);
-
-  /* ------------------------------------------------------------ drawing */
-
-  /** Redraw a row of buttons, keeping the keyboard's place in it. */
-  function redraw(el, html) {
-    const at = [...el.children].indexOf(document.activeElement);
-    el.innerHTML = html;
-    const next = at >= 0 && el.children[Math.min(at, el.children.length - 1)];
-    if (next) next.focus({ preventScroll: true });
-  }
-
-  /** The champion card, for a party row or the draft pool. */
-  function champHTML(ch, opts) {
-    const base = E.CHAR_BY_KEY[ch.key];
-    const ab = E.ABILITIES[ch.key];
-    const str = E.effStat(ch, "str");
-    const pct = ch.maxHP ? Math.round((ch.hp / ch.maxHP) * 100) : 100;
-    const low = pct <= 35 ? " is-low" : "";
-    if (opts.pool) {
-      return `<span class="champ__top"><span class="champ__icon">${svg(ICONS[ch.key])}</span><b>${base.name}</b></span>`
-        + `<span class="champ__title">${base.title}</span>`
-        + `<span class="champ__stats"><span>HP <b>${E.startingHP(ch.key, 2)}</b></span><span>STR <b>${base.str}</b></span><span>MAG <b>${base.mag}</b></span></span>`
-        + `<span class="champ__ability"><b>${ab.name}.</b> ${ab.text(2)}</span>`;
+  function renderPicking() {
+    const run = inRun() ? app.run : null;
+    const d = app.draft;
+    $("ladder").hidden = !run;
+    if (run) {
+      $("ladder").innerHTML = ladder(run);
+      const lost = run.hearts === 0;
+      const won = run.at === run.line.length;
+      const need = run.need || 0;
+      const foe = run.line[run.at];
+      $("pick-status").innerHTML = won ? "You won the Gauntlet!" : lost ? "Your run ends here" : need ? (run.cards.length ? "Choose your reward" : `Choose ${need} cards to begin`) : `Rival ${run.at + 1} of ${run.line.length}: ${HEROES[foe.hero].name}`;
+      $("pick-lead").textContent = won
+        ? `${HEROES[run.hero].name} beat all six rivals${run.mode === "hard" ? " on Hard" : ""}${run.hearts === RBC.HEARTS ? " without losing a heart" : ""}.${run.mode === "normal" ? " Next, try Hard, or Orrin." : ""}`
+        : lost ? `${HEROES[run.hero].name} beat ${run.at} of six rivals. A new run brings new cards and new rivals.`
+        : need ? (run.cards.length ? "It stays with you for the rest of the run." : `${HEROES[run.hero].name} has four cards already. These join them for the whole run.`)
+        : `${HEROES[foe.hero].name} has ${foe.hp} health and thinks at ${NAMES[foe.level]}. ${HEROES[foe.hero].says}`;
+      $("offer").innerHTML = need && !won && !lost ? run.offer.map((id) => cardHtml(id, { attrs: `aria-pressed="${selected === id}"` })).join("") : "";
+      $("take").hidden = !need || won || lost;
+      $("fight").hidden = !!need && !won && !lost;
+      $("fight").textContent = won || lost ? "New game" : `Fight ${HEROES[foe.hero].name}`;
+      const me = `<h2>${HEROES[run.hero].name}’s cards</h2>${cardList([...HEROES[run.hero].cards, ...run.cards, ...run.charms])}`;
+      $("decks").innerHTML = (won || lost ? "" : `<h2>Next: ${HEROES[foe.hero].name}</h2>${cardList([...HEROES[foe.hero].cards, ...foe.cards])}`) + me;
+    } else {
+      const who = RBC.picker(d);
+      const seat = (p) => `${HEROES[app.fighters[p]].name} (P${p + 1})`;
+      $("pick-status").innerHTML = who === null ? "Ready to duel" : isAi(who) ? `${seat(who)} is choosing…` : `${seat(who)}: choose a card`;
+      $("pick-lead").textContent = `Four cards each, on top of your hero’s own. ${HEROES[app.fighters[d.first]].name} picks first and will act first.`;
+      $("offer").innerHTML = d.offer.map((id) => {
+        const by = d.picks.findIndex((list) => list.includes(id));
+        return cardHtml(id, { attrs: by >= 0 || who === null || isAi(who) ? `aria-disabled="true"` : `aria-pressed="${selected === id}"`, classes: by >= 0 ? "is-taken by-" + by : "", mark: by >= 0 ? `<span class="card__by">P${by + 1}</span>` : "", label: by >= 0 ? `Taken by P${by + 1}.` : "" });
+      }).join("");
+      $("take").hidden = who === null || isAi(who);
+      $("fight").hidden = who !== null;
+      $("fight").textContent = "Start the duel";
+      $("decks").innerHTML = [0, 1].map((p) => `<h2>${seat(p)}</h2><p class="ps-hint">${HEROES[app.fighters[p]].says}</p>${cardList([...HEROES[app.fighters[p]].cards, ...d.picks[p]])}`).join("");
     }
-    return `<span class="champ__top"><span class="champ__icon">${svg(ICONS[ch.key])}</span><b>${base.name}</b></span>`
-      + `<span class="champ__bar${low}"><span style="width: ${pct}%"></span></span>`
-      + `<span class="champ__hp">${ch.isKO ? "KO" : ch.hp + " / " + ch.maxHP}</span>`
-      + `<span class="champ__stats"><span>STR <b${str !== ch.str ? ' class="is-up"' : ""}>${str}</b></span><span>MAG <b>${ch.mag}</b></span></span>`
-      + `<span class="champ__ability">${ab.name}</span>`;
+    $("take").disabled = !selected;
+    $("pick-hint").hidden = !!run && !run.need;
+    $("pick-hint").innerHTML = selected ? about(selected) : $("take").hidden ? "" : "Tap a card to read it. Tap it again to take it.";
+  }
+  const about = (id) => (CHARMS[id] ? `<b>${CHARMS[id].name}</b> (charm). ${CHARMS[id].says}` : `<b>${CARDS[id].name}</b> (${beats(CARDS[id].time)}). ${describe(id)}`);
+  function ladder(run) {
+    return run.line.map((r, i) => `<li class="${i < run.at ? "is-beaten" : i === run.at ? "is-next" : ""}" style="--hero: var(--ps-piece-${HEROES[r.hero].color})">${portrait(r.hero)}<span class="ps-sr-only">${HEROES[r.hero].name}${i < run.at ? ", beaten" : i === run.at ? ", next" : ""}</span></li>`).join("") + `<li class="hearts"><span class="ps-sr-only">${run.hearts} hearts left</span>${[0, 1, 2].map((i) => `<span class="${i < run.hearts ? "" : "is-lost"}">${ICONS.heart}</span>`).join("")}</li>`;
   }
 
-  function champLabel(ch, p) {
-    const ab = E.ABILITIES[ch.key];
-    return `${ch.name}, ${NAMES[p]}, ` + (ch.isKO ? "knocked out" : `${ch.hp} of ${ch.maxHP} HP, STR ${E.effStat(ch, "str")}, MAG ${ch.mag}`) + `. ${ab.name}: ${ab.text(2)}`;
+  function takeCard() {
+    const id = selected;
+    if (!id) return;
+    if (inRun()) {
+      let run = RBC.take(app.run, id);
+      run = { ...run, need: run.need - 1, offer: run.offer.filter((x) => x !== id) };
+      app.run = run;
+    } else app.draft = RBC.pick(app.draft, id);
+    selected = null;
+    save();
+    renderPicking();
+    keepFocus($("offer"), $("fight"));
+    autoPick();
+  }
+  function autoPick() {
+    clearTimeout(timer);
+    const d = app.draft;
+    if (app.screen !== "picking" || inRun() || !d) return;
+    const who = RBC.picker(d);
+    if (who === null || !isAi(who)) return;
+    timer = setTimeout(() => {
+      app.draft = RBC.pick(d, RBC.choosePick(d, app.seats[who], random));
+      save();
+      renderPicking();
+      autoPick();
+    }, 650 / rate());
+  }
+  /** After a redraw, the keyboard's place: the first thing that can still be used. */
+  function keepFocus(box, or) {
+    if (document.activeElement && document.activeElement !== document.body && document.activeElement.isConnected && !document.activeElement.disabled && !document.activeElement.hidden) return;
+    const next = box.querySelector('button:not([aria-disabled="true"])') || or;
+    if (next && !next.hidden) next.focus({ preventScroll: true });
   }
 
-  /** The targets the picked card can go to, as "p-c" keys. */
-  function targetKeys() {
-    if (!myTurn() || game.selected == null) return new Set();
-    const card = cardOf(game.selected);
-    if (!card) return new Set();
-    const tg = E.targetsFor(game.state, card);
-    if (!["enemyChar", "allyChar", "koAlly"].includes(tg.kind)) return new Set();
-    return new Set(tg.options.map((o) => o.p + "-" + o.c));
+  $("offer").addEventListener("click", (e) => {
+    const b = e.target.closest(".card");
+    if (!b) return;
+    if (b.getAttribute("aria-disabled")) {
+      $("pick-hint").innerHTML = about(b.dataset.id);
+      return;
+    }
+    if (selected === b.dataset.id) return takeCard();
+    selected = b.dataset.id;
+    renderPicking();
+    $("offer").querySelector(`[data-id="${selected}"]`).focus({ preventScroll: true });
+  });
+  $("take").addEventListener("click", takeCard);
+  $("fight").addEventListener("click", () => {
+    if (inRun()) {
+      const run = app.run;
+      if (run.at === run.line.length || run.hearts === 0) {
+        app.run = null;
+        return show("setup");
+      }
+      app.duel = { a: { hero: run.hero, cards: run.cards, charms: run.charms }, b: run.line[run.at], first: run.at % 2, moves: [] };
+    } else app.duel = { a: { hero: app.fighters[0], cards: app.draft.picks[0] }, b: { hero: app.fighters[1], cards: app.draft.picks[1] }, first: app.draft.first, moves: [] };
+    selected = null;
+    show("duel");
+  });
+
+  /* ---------- the duel ----------
+     `view` is what's drawn: it runs a little behind the game while a move is animated, and
+     settle() brings it up to date at once. Nothing waits for it: a tap always settles it first. */
+
+  const AHEAD = 10; // beats on the timeline
+  const UNIT = 100 / (AHEAD + 1);
+  let view = null;
+  let playing = null; // the animation frame of a move being shown
+
+  const lane = (p, who, t) => ({ hp: p.hp, stance: p.stance, burn: p.burn, charge: p.charge, haste: p.haste, doing: p.doing, ready: p.ready, who, t });
+  function settle() {
+    if (playing) cancelAnimationFrame(playing.frame);
+    playing = null;
+    const s = now();
+    const old = view ? view.bars : [];
+    const bars = old.filter((b) => b.to <= s.t && b.to > s.t - 2);
+    s.players.forEach((p, who) => {
+      if (p.doing !== null && !s.over) bars.push({ kind: "move", who, move: p.doing, from: p.from, to: p.ready });
+      if (p.stance && p.stance.until >= s.t) {
+        const was = old.find((b) => b.kind === "stance" && b.who === who && b.to === p.stance.until);
+        bars.push({ kind: "stance", who, stance: p.stance, from: was ? was.from : s.t, to: p.stance.until });
+      }
+    });
+    view = { t: s.t, players: s.players.map((p, who) => lane(p, who, s.t)), bars };
+    drawBars();
+    renderFighters();
   }
 
-  function drawParties() {
-    const s = game.state;
-    const targets = targetKeys();
-    const acting = s.phase === "play" ? s.current + "-" + s.actor : null;
-    const attacked = s.pending && s.pending.awaiting ? s.pending.awaiting.p + "-" + s.pending.awaiting.c : null;
-    [0, 1].forEach((p) => {
-      const row = els.parties[p];
-      const chars = s.players[p].chars;
-      const slots = [0, 1, 2].map((c) => chars[c]);
-      // Keep the buttons, so floating numbers survive a redraw.
-      if (row.children.length !== 3) row.innerHTML = slots.map((_, c) => `<button type="button" class="ps-plain champ" data-p="${p}" data-c="${c}"></button>`).join("");
-      slots.forEach((ch, c) => {
-        const el = row.children[c];
-        if (!ch) {
-          el.className = "ps-plain champ is-empty";
-          el.innerHTML = "";
-          el.setAttribute("aria-label", `${NAMES[p]}: an empty place`);
-          return;
+  function drawBars() {
+    const ghost = ghostBar();
+    const top = { move: [4, 68], stance: [34, 98] }; // px from the top of the track: P2's lane, then P1's
+    const at = (beat) => (beat * UNIT).toFixed(2) + "%";
+    let html = "";
+    for (let b = Math.max(0, Math.floor(view.t) - 1); b <= view.t + AHEAD + 1; b++) html += `<i class="tick${b >= RBC.NIGHT ? " is-night" : ""}" style="left:${at(b)}">${b}</i>`;
+    for (const b of [...view.bars, ...(ghost ? [ghost] : [])]) {
+      const y = top[b.kind][b.who === 1 ? 0 : 1];
+      const style = `left:${at(b.from)};width:${at(Math.max(0.15, b.to - b.from))};top:${y}px`;
+      if (b.kind === "stance") html += `<span class="bar bar--stance" style="${style}">${ICONS[b.stance.kind]}${b.stance.n || ""}</span>`;
+      else {
+        const c = CARDS[b.move];
+        const icon = c ? (c.hit ? "hit" : c.guard ? "guard" : c.dodge ? "dodge" : c.parry ? "parry" : c.push ? "push" : c.heal ? "heal" : c.burn ? "burn" : c.charge ? "charge" : c.haste ? "haste" : "recover") : "recover";
+        html += `<span class="bar bar--move ${c ? "card--" + kindOf(c) : "card--rest"}${b.ghost ? " is-ghost" : ""}" style="${style}">${b.to - b.from >= 3 ? `<b>${c ? c.name : "Breath"}</b>` : ""}<em>${ICONS[icon]}${c && c.hit ? (c.hits ? c.hit + "×" + c.hits : c.hit) : ""}</em></span>`;
+      }
+    }
+    $("tape").innerHTML = html;
+    slide();
+  }
+  const slide = () => ($("tape").style.transform = `translateX(${(-(view.t - 1) * UNIT).toFixed(3)}%)`);
+  function ghostBar() {
+    const s = now();
+    if (playing || s.over || !selected || isAi(s.turn)) return null;
+    return { kind: "move", ghost: true, who: s.turn, move: selected, from: s.t, to: s.t + RBC.timeOf(s.players[s.turn], selected) };
+  }
+
+  function renderFighters() {
+    const s = now();
+    for (const who of [0, 1]) {
+      const p = s.players[who];
+      const v = view.players[who];
+      const h = HEROES[p.hero];
+      const hp = Math.max(0, v.hp);
+      const badges = [];
+      const badge = (icon, text, tip) => badges.push(`<span class="badge badge--${icon}" title="${tip}">${ICONS[icon]}${text}<span class="ps-sr-only"> ${tip}</span></span>`);
+      if (v.stance && v.stance.until >= view.t) badge(v.stance.kind, v.stance.n || "", `${v.stance.kind[0].toUpperCase() + v.stance.kind.slice(1)} until beat ${v.stance.until}`);
+      if (v.burn) badge("burn", v.burn, "Burning");
+      if (v.charge) badge("charge", "+" + v.charge, "Charge on the next hit");
+      if (v.haste) badge("haste", v.haste, "Next card is quicker");
+      const el = $("fighter-" + who);
+      el.style.setProperty("--hero", `var(--ps-piece-${h.color})`);
+      el.classList.toggle("is-turn", !playing && !s.over && s.turn === who);
+      el.classList.toggle("is-down", !playing && s.over && s.winner !== null && s.winner !== who);
+      const doing = v.doing === null || (s.over && !playing) ? "" : v.doing === REST ? `Catching a breath until beat ${v.ready}: hits do 2 more` : `${CARDS[v.doing].name} lands on beat ${v.ready}`;
+      // The rising numbers have a place of their own, so a redraw doesn't cut them short.
+      el.querySelector(".fighter__in").innerHTML = `<span class="fighter__face" title="${h.trait}: ${h.says}">${portrait(p.hero)}</span>
+        <div class="fighter__body"><p class="fighter__top"><b>${h.name}</b><span class="fighter__seat">P${who + 1}</span><span class="fighter__badges">${badges.join("")}</span><span class="fighter__hp">${ICONS.heart}<b>${hp}</b><small>/${p.max}</small></span></p>
+        <div class="hp" role="img" aria-label="${h.name} has ${hp} of ${p.max} health"><i style="width:${(100 * hp) / p.max}%"></i></div>
+        <p class="fighter__doing">${doing || (s.over ? "" : `<span class="fighter__trait">${h.trait}: ${h.says}</span>`)}</p></div>`;
+    }
+  }
+
+  /** What playing a move leads to, for the hint and the marks on the cards. */
+  function forecast(s, move) {
+    const who = s.turn;
+    const foe = 1 - who;
+    const log = [];
+    let after = RBC.play(s, move, log);
+    const lands = s.t + RBC.timeOf(s.players[who], move);
+    const sure = log.some((e) => e.type === "land" && e.who === who && e.move === move);
+    // Not sure: say what it would do if the foe finished what they're at and then stood still.
+    if (!sure && !after.over && after.turn === foe) after = RBC.idle(after, lands, log);
+    const until = lands;
+    const dealt = log.filter((e) => e.type === "hit" && e.who === who && !e.parry && e.t <= until).reduce((a, e) => a + e.n, 0);
+    const took = log.filter((e) => ((e.type === "hit" && e.who === foe) || (e.type === "cost" && e.who === who)) && e.t <= until).reduce((a, e) => a + e.n, 0);
+    const missed = log.some((e) => e.type === "miss" && e.who === who);
+    const f = s.players[foe];
+    return { lands, sure, dealt, took, missed, wins: log.some((e) => e.type === "over" && e.winner === who), free: Math.max(s.t, f.ready) };
+  }
+
+  function renderHand() {
+    const s = now();
+    const who = viewer();
+    const p = s.players[who];
+    const mine = !s.over && s.turn === who && !isAi(who);
+    const order = [...p.hand].sort((a, b) => CARDS[a].time - CARDS[b].time || (CARDS[a].name < CARDS[b].name ? -1 : 1));
+    const held = $("hand").contains(document.activeElement) ? [...$("hand").children].indexOf(document.activeElement) : -1;
+    const html = order.map((id) => {
+      const f = mine && CARDS[id].hit ? forecast(s, id) : null;
+      const good = f && f.sure && (f.dealt > 0 || f.wins);
+      return cardHtml(id, {
+        time: RBC.timeOf(p, id), classes: (good ? "is-sure" : "") + (advice === id ? " is-advice" : ""),
+        attrs: mine ? `aria-pressed="${selected === id}"` : 'aria-disabled="true"',
+        mark: good ? `<span class="card__sure">${f.wins ? "Wins" : "−" + f.dealt}</span>` : "", label: good ? (f.wins ? "Wins the duel." : `Sure to do ${f.dealt}.`) : "",
+      });
+    });
+    if (p.spent.length && !s.over) html.push(cardHtml(REST, { time: RBC.timeOf(p, REST), classes: advice === REST ? "is-advice" : "", attrs: mine ? `aria-pressed="${selected === REST}"` : 'aria-disabled="true"', mark: `${p.spent.length} spent` }));
+    $("hand").innerHTML = html.join("");
+    $("hand").hidden = s.over;
+    $("hand").classList.toggle("is-waiting", !mine);
+    $("hand").setAttribute("aria-label", `${HEROES[p.hero].name}’s hand`);
+    if (held >= 0 && $("hand").children.length) $("hand").children[Math.min(held, $("hand").children.length - 1)].focus({ preventScroll: true });
+    // The other side's cards, small, and this side's spent ones.
+    for (const side of [0, 1]) {
+      const q = s.players[side];
+      const chip = (id, spent) => `<button type="button" class="chip card--${kindOf(CARDS[id])}${spent ? " is-spent" : ""}" data-id="${id}" title="${spent ? "Spent" : beats(CARDS[id].time)}"><b>${CARDS[id].time}</b>${CARDS[id].name}${spent ? '<span class="ps-sr-only">, spent</span>' : ""}</button>`;
+      $("mini-" + side).hidden = side === who;
+      $("mini-" + side).setAttribute("aria-label", `${HEROES[q.hero].name}’s cards`);
+      $("mini-" + side).innerHTML = side === who ? "" : [...q.hand].sort((a, b) => CARDS[a].time - CARDS[b].time).map((id) => chip(id)).join("") + [...q.spent].map((id) => chip(id, true)).join("");
+    }
+  }
+
+  function renderHint(text) {
+    const s = now();
+    const el = $("hint");
+    if (text) return void (el.innerHTML = text);
+    const news = steps.length > 1 ? tell(steps[steps.length - 1].log).join(" ") : `${nameOf(0)} against ${nameOf(1)}. ${nameOf(s.turn)} goes first.`;
+    if (s.over) return void (el.textContent = `${news} ${summary()}`);
+    if (isAi(s.turn)) return void (el.textContent = news);
+    if (!selected) {
+      const f = s.players[1 - s.turn];
+      const gap = f.ready - s.t;
+      const foe = nameOf(1 - s.turn);
+      return void (el.textContent = news + " " + (steps.length === 1 ? "Tap a card to see where it would land. Tap it again to play it."
+        : gap <= 0 ? `${foe} is ready too, and goes right after you.` : `${foe} is busy for ${beats(gap)}.${s.players[s.turn].hand.length ? "" : " Your hand is empty."}`));
+    }
+    const f = forecast(s, selected);
+    const foe = nameOf(1 - s.turn);
+    const what = selected === REST ? `<b>Catch your breath</b> (${beats(f.lands - s.t)}). Pick up ${s.players[s.turn].spent.length} cards. Hits on you do 2 more until then.` : `<b>${CARDS[selected].name}</b>. ${describe(selected)}`;
+    const c = CARDS[selected];
+    let then;
+    if (f.sure && f.wins) then = `<b class="good">This wins the duel.</b>`;
+    else if (f.sure && c && c.hit) then = f.missed && !f.dealt ? `<b class="bad">It would miss.</b>` : `<b class="good">Sure to do ${f.dealt}</b>${f.took ? `, and you lose ${f.took}` : ""}: ${foe} can’t answer in time.`;
+    else if (f.sure) then = `Lands on beat ${f.lands}, before ${foe} acts again.`;
+    else then = `${c && c.hit ? (f.missed && !f.dealt ? "It would miss as things stand. " : `As things stand, it does ${f.dealt}. `) : ""}Lands on beat ${f.lands}. ${foe} acts ${f.free <= s.t ? "right after you" : "on beat " + f.free}, with ${beats(f.lands - f.free)} to answer.`;
+    el.innerHTML = `${what} ${then}`;
+  }
+
+  function renderDuel() {
+    const s = now();
+    const ai = !s.over && isAi(s.turn);
+    $("status").innerHTML = s.over ? (s.winner === null ? "Both down at once: a draw" : `${nameOf(s.winner)} wins on beat ${s.t}!`)
+      : `Beat ${s.t}: ${ai ? `${nameOf(s.turn)} is choosing…` : isAi(1 - s.turn) ? "your turn" : `${nameOf(s.turn)}’s turn (P${s.turn + 1})`}${s.t >= RBC.NIGHT ? ` · Night: hits do ${RBC.nightBonus(s.t)} more` : ""}`;
+    renderHand();
+    renderHint();
+    $("play").hidden = s.over || ai;
+    $("play").disabled = !selected;
+    $("play").textContent = selected === REST ? "Catch your breath" : selected ? `Play ${CARDS[selected].name}` : "Play";
+    $("undo").hidden = $("advice").hidden = inRun();
+    $("undo").disabled = undoTo() < 0;
+    $("advice").disabled = s.over || ai;
+    $("again").hidden = !s.over;
+    $("again").textContent = !inRun() ? "Rematch" : s.winner === 0 ? "Onward" : s.winner === null || app.run.hearts > 1 ? "Try again" : "End the run";
+    $("seats").hidden = inRun();
+    $("log").innerHTML = steps.slice(1).reverse().map((x) => `<li>${tell(x.log).join(" ")}</li>`).join("") || "<li>Nothing yet.</li>";
+  }
+  function summary() {
+    const s = now();
+    const all = steps.flatMap((x) => x.log);
+    const best = [0, 1].map((who) => {
+      const blows = all.filter((e) => e.type === "hit" && e.who === who);
+      return `${nameOf(who)} did ${blows.reduce((a, e) => a + e.n, 0)} damage, ${Math.max(0, ...blows.map((e) => e.n))} in the biggest hit.`;
+    });
+    if (!inRun()) return best.join(" ");
+    return (s.winner === 0 ? "" : s.winner === null ? "You keep your heart, and face them again. " : app.run.hearts > 1 ? `That costs a heart. ${app.run.hearts - 1} left. ` : "That was your last heart. ") + best.join(" ");
+  }
+
+  /** What happened, in sentences. */
+  function tell(log) {
+    const n = (who) => nameOf(who);
+    const out = [];
+    let last = null; // hits by one card are added up
+    const flush = () => {
+      if (last) out.push(`${n(last.who)}’s ${last.name} hits${last.count > 1 ? " " + (last.count === 2 ? "twice" : last.count + " times") : ""} for ${last.n}.`);
+      last = null;
+    };
+    let landing = {};
+    for (const e of log) {
+      if (e.type === "land") landing = { ...landing, [e.who]: e.move === REST ? "" : CARDS[e.move].name };
+      if (e.type === "hit" && !e.parry) {
+        if (last && last.who === e.who) { last.n += e.n; last.count++; } else { flush(); last = { who: e.who, name: landing[e.who], n: e.n, count: 1 }; }
+        continue;
+      }
+      if (e.type === "heal" && last && e.n === 1) continue; // Kalen's, one for each hit
+      flush();
+      if (e.type === "play") out.push(e.move === REST ? `Beat ${e.t}: ${n(e.who)} stops for breath.` : `Beat ${e.t}: ${n(e.who)} starts ${CARDS[e.move].name}.`);
+      else if (e.type === "hit") out.push(`The parry does ${e.n} back.`);
+      else if (e.type === "miss") out.push(`${n(1 - e.who)} ${e.how === "dodge" ? "dodges" : "parries"} ${landing[e.who]}.`);
+      else if (e.type === "stance") out.push(`${n(e.who)} has ${e.stance.kind === "guard" ? "Guard " + e.stance.n : e.stance.kind === "dodge" ? "a Dodge" : "a Parry"} up.`);
+      else if (e.type === "heal") out.push(`${n(e.who)} heals ${e.n}.`);
+      else if (e.type === "push") out.push(`${n(e.who)} is pushed back ${beats(e.n)}.`);
+      else if (e.type === "stop") out.push(`${n(e.who)}’s ${CARDS[e.move].name} is stopped.`);
+      else if (e.type === "alight") out.push(`${n(e.who)} burns for ${beats(e.n)}.`);
+      else if (e.type === "land" && e.move === REST) out.push(`${n(e.who)} has a full hand again.`);
+      else if (e.type === "over") out.push(e.winner === null ? "Both go down." : `${n(1 - e.winner)} goes down.`);
+    }
+    flush();
+    const burnt = [0, 1].map((who) => log.filter((e) => e.type === "burn" && e.who === who).length);
+    burnt.forEach((k, who) => k && out.push(`${n(who)} loses ${k} to fire.`));
+    return out;
+  }
+
+  /* ---------- playing and showing a move ---------- */
+
+  function act(move) {
+    stop();
+    const log = [];
+    steps.push({ state: RBC.play(now(), move, log), log });
+    app.duel.moves.push(move);
+    selected = advice = null;
+    save();
+    renderDuel();
+    animate(log);
+  }
+
+  function animate(log) {
+    const s = now();
+    if (Playset.calm() || !view) {
+      settle();
+      return next();
+    }
+    const me = {};
+    playing = me;
+    const queue = log.slice();
+    const started = queue.shift();
+    const p = view.players[started.who];
+    p.doing = started.move;
+    p.ready = started.lands;
+    p.haste = started.move === REST ? p.haste : 0;
+    view.bars.push({ kind: "move", who: started.who, move: started.move, from: started.t, to: started.lands });
+    drawBars();
+    renderFighters();
+    let hold = 220; // a moment to see the card go down before time moves on
+    let before = performance.now();
+    const step = (time) => {
+      if (playing !== me) return;
+      const passed = Math.min(50, time - before) * rate();
+      before = time;
+      if (hold > 0) hold -= passed;
+      else if (view.t < s.t) {
+        const beat = Math.floor(view.t + 1e-6) + 1;
+        view.t = Math.min(beat, view.t + passed / 190);
+        slide();
+        if (view.t === beat) {
+          const events = [];
+          while (queue.length && queue[0].t <= beat) events.push(queue.shift());
+          if (events.length) {
+            hold = apply(events) ? 420 : 90;
+            drawBars();
+            renderFighters();
+            effectsOf(events);
+          } else if (view.t % 2 === 0) drawBars(); // new numbers on the right
         }
-        const k = p + "-" + c;
-        let cls = "ps-plain champ";
-        if (ch.isKO) cls += " is-ko";
-        if (k === acting && !over()) cls += " is-acting";
-        if (targets.has(k)) cls += " is-target";
-        if (k === attacked) cls += " is-attacked";
-        if (E.isGuarding(ch) && s.phase === "play") cls += " is-guard";
-        el.className = cls;
-        el.style.setProperty("--champ", `var(--ps-piece-${CHAMP_COLOR[ch.key]})`);
-        const html = champHTML(ch, {});
-        if (el.dataset.html !== html) {
-          const floats = [...el.querySelectorAll(".float")];
-          el.innerHTML = html;
-          floats.forEach((f) => el.append(f));
-          el.dataset.html = html;
-        }
-        el.setAttribute("aria-label", champLabel(ch, p));
+      } else {
+        playing = null;
+        settle();
+        return next();
+      }
+      me.frame = requestAnimationFrame(step);
+    };
+    me.frame = requestAnimationFrame(step);
+  }
+
+  /** Bring the view up to date with some events. True if there was something worth stopping to see. */
+  function apply(events) {
+    let big = false;
+    for (const e of events) {
+      const p = view.players[e.who];
+      const foe = view.players[1 - e.who];
+      const c = CARDS[e.move];
+      if (e.type === "land") {
+        p.doing = null;
+        if (c && c.haste) p.haste += c.haste;
+        if (c && c.charge) p.charge += c.charge;
+        big = big || !!(c && c.hit);
+      } else if (e.type === "hit") { foe.hp -= e.n; if (!e.parry) p.charge = 0; big = true; }
+      else if (e.type === "heal") p.hp += e.n;
+      else if (e.type === "burn" || e.type === "cost") p.hp -= e.n;
+      else if (e.type === "alight") p.burn += e.n;
+      else if (e.type === "stance") {
+        p.stance = e.stance;
+        view.bars = view.bars.filter((b) => !(b.kind === "stance" && b.who === e.who && b.to > e.t));
+        view.bars.push({ kind: "stance", who: e.who, stance: e.stance, from: e.t, to: e.stance.until });
+      } else if (e.type === "miss") {
+        foe.stance = null;
+        view.bars = view.bars.filter((b) => !(b.kind === "stance" && b.who === 1 - e.who && b.to > e.t));
+        big = true;
+      } else if (e.type === "push" || e.type === "stop") {
+        const bar = view.bars.find((b) => b.kind === "move" && b.who === e.who && b.to > e.t);
+        if (e.type === "push") { p.ready = Math.max(p.ready, e.t) + e.n; if (bar) bar.to += e.n; }
+        else { p.doing = null; view.bars = view.bars.filter((b) => b !== bar); }
+        big = true;
+      }
+      if (e.type === "burn") p.burn = Math.max(0, p.burn - 1);
+    }
+    return big;
+  }
+
+  /** Numbers that rise off the fighters, a lunge from whoever hit, a shake for whoever was. */
+  function effectsOf(events) {
+    const sum = [0, 0].map(() => ({ hurt: 0, heal: 0, words: [] }));
+    const hitters = new Set();
+    for (const e of events) {
+      if (e.type === "hit") { sum[1 - e.who].hurt += e.n; if (!e.parry) hitters.add(e.who); if (!e.n) sum[1 - e.who].words.push("Blocked"); }
+      else if (e.type === "burn" || e.type === "cost") sum[e.who].hurt += e.n;
+      else if (e.type === "heal") sum[e.who].heal += e.n;
+      else if (e.type === "miss") { sum[1 - e.who].words.push(e.how === "dodge" ? "Dodged!" : "Parried!"); hitters.add(e.who); }
+      else if (e.type === "push") sum[e.who].words.push(`Pushed ${e.n}`);
+      else if (e.type === "stop") sum[e.who].words.push("Stopped!");
+    }
+    sum.forEach((x, who) => {
+      const el = $("fighter-" + who);
+      const face = el.querySelector(".fighter__face");
+      const way = who === 1 ? 1 : -1;
+      if (hitters.has(who)) face.animate([{ transform: "none" }, { transform: `translateY(${way * 14}px) scale(1.08)`, offset: 0.35 }, { transform: "none" }], { duration: 320 / rate(), easing: "ease-out" });
+      if (x.hurt > 1) face.animate([0, -5, 5, -3, 3, 0].map((dx) => ({ translate: dx + "px 0" })), { duration: 340 / rate() });
+      const list = [...(x.hurt ? [["hurt", "−" + x.hurt]] : []), ...(x.heal ? [["heal", "+" + x.heal]] : []), ...x.words.map((w) => ["word", w])];
+      list.forEach(([kind, text], i) => {
+        const f = document.createElement("span");
+        f.className = `float float--${kind}${kind === "hurt" && x.hurt >= 10 ? " is-big" : ""}`;
+        f.textContent = text;
+        f.style.left = i * 62 + "px";
+        el.querySelector(".floats").append(f);
+        f.animate([{ opacity: 0, transform: "translateY(8px) scale(.7)" }, { opacity: 1, transform: "translateY(0) scale(1.1)", offset: 0.2 }, { opacity: 1, transform: "translateY(-6px)", offset: 0.75 }, { opacity: 0, transform: "translateY(-14px)" }], { duration: 950 / rate(), fill: "both" }).onfinish = () => f.remove();
       });
     });
   }
 
-  function drawPool() {
-    const s = game.state;
-    els.pool.hidden = s.phase !== "draft";
-    if (s.phase !== "draft") return;
-    const canPick = humanDecides() && !game.busy;
-    const html = s.pool.map((key) => {
-      const ch = E.CHAR_BY_KEY[key];
-      return `<button type="button" class="ps-plain champ champ--pool${canPick ? " is-target" : ""}" data-key="${key}" style="--champ: var(--ps-piece-${CHAMP_COLOR[key]})" aria-label="Draft ${ch.name} ${ch.title}: ${E.startingHP(key, 2)} HP, STR ${ch.str}, MAG ${ch.mag}. ${E.ABILITIES[key].name}: ${E.ABILITIES[key].text(2)}">${champHTML({ key }, { pool: true })}</button>`;
-    }).join("");
-    if (els.pool.dataset.html !== html) {
-      redraw(els.pool, html);
-      els.pool.dataset.html = html;
-    }
+  /** Stop whatever is still going on: the computer's next move, and a move being shown. */
+  function stop() {
+    clearTimeout(timer);
+    if (playing) settle();
+    document.querySelectorAll(".float").forEach((f) => f.remove());
+  }
+  /** Once a move has been shown: the computer's turn, or a person's. */
+  function next() {
+    clearTimeout(timer);
+    const s = now();
+    if (app.screen !== "duel" || s.over || !isAi(s.turn)) return;
+    timer = setTimeout(() => act(RBC.choose(now(), levelOf(s.turn), random)), 480 / rate());
   }
 
-  function drawHand() {
-    const s = game.state;
-    if (s.phase !== "play") {
-      els.hand.hidden = true;
-      return;
-    }
-    els.hand.hidden = false;
-    const owner = handOwner();
-    const hand = s.players[owner].hand;
-    const mine = myTurn() && owner === s.current;
-    const actor = s.current === owner ? E.currentActor(s) : null;
-    const react = reaction();
-    els.hand.setAttribute("aria-label", `${humans() === 1 ? "Your" : NAMES[owner] + "'s"} hand`);
-    redraw(els.hand, hand.map((card, i) => {
-      const def = defOf(card);
-      const info = E.TYPE_INFO[def.type];
-      let cls = "ps-plain card g-" + info.group;
-      let usable;
-      if (game.trading) usable = true;
-      else if (react) usable = info.group === "reaction";
-      else usable = mine && E.isPlayable(s, card);
-      if (!usable) cls += " is-dim";
-      if (game.selected === card.id) cls += " is-selected";
-      if (game.trading && game.trading.includes(card.id)) cls += " is-picked";
-      const num = info.stat && actor ? E.cardPower(def, actor) : def.mult > 1 && !info.stat ? def.mult : "";
-      return `<button type="button" class="${cls}" data-id="${card.id}" style="--card: var(--ps-piece-${GROUP_COLOR[info.group]})" aria-label="${i + 1}: ${def.name}. ${E.describe(def)}${num !== "" && info.stat ? ` ${num} with ${actor.name}.` : ""}">`
-        + `<span class="card__icon">${svg(GROUP_ICON[info.group])}</span><span class="card__name">${def.name}</span>${num !== "" ? `<span class="card__num">${num}</span>` : ""}</button>`;
-    }).join("") || '<p class="hand__empty">No cards in hand.</p>');
+  function undoTo() {
+    if (isAi(0) && isAi(1)) return -1;
+    for (let i = steps.length - 2; i >= 0; i--) if (!isAi(steps[i].state.turn)) return i;
+    return -1;
   }
-
-  function drawStatus() {
-    const s = game.state;
-    const dot = (p) => `<span class="ps-dot ps-dot--${SIDE_COLOR[p]}"></span>`;
-    let html;
-    if (s.phase === "over") {
-      html = s.winner == null ? "It's a draw" : dot(s.winner) + (who(s.winner) === "You" ? "You win!" : NAMES[s.winner] + " wins!");
-    } else if (s.phase === "draft") {
-      const p = decider();
-      html = dot(p) + (isHuman(p) ? (who(p) === "You" ? "Draft your champions" : NAMES[p] + " to draft") : NAMES[p] + " is drafting");
-    } else if (reaction()) {
-      const p = s.pending.awaiting.p;
-      html = dot(p) + (who(p) === "You" ? "You're under attack" : NAMES[p] + " is under attack");
-    } else if (!isHuman(s.current)) html = dot(s.current) + NAMES[s.current] + " is playing";
-    else html = dot(s.current) + (who(s.current) === "You" ? "Your turn" : NAMES[s.current] + " to move");
-    els.status.classList.toggle("is-over", s.phase === "over");
-    if (els.status.innerHTML !== html) els.status.innerHTML = html;
-
-    const fact = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
-    let facts;
-    if (s.phase === "draft") facts = fact("Pick", Math.min(s.picksMade + 1, 6) + " / 6");
-    else {
-      const other = 1 - handOwner();
-      facts = fact("Turn", Math.max(1, s.turn)) + fact("Deck", s.deck.length) + fact(`${NAMES[other]}'s hand`, s.players[other].hand.length);
-    }
-    if (els.facts.innerHTML !== facts) els.facts.innerHTML = facts;
-  }
-
-  /** What to do next, or what just happened. */
-  function hintText() {
-    const s = game.state;
-    if (s.phase === "over") return { text: verdict() };
-    const react = reaction();
-    if (react) {
-      const target = s.players[react.awaiting.p].chars[react.awaiting.c];
-      const attacker = s.players[react.attacker.p].chars[react.attacker.c];
-      return { text: `${attacker.name}'s ${react.card} will hit ${target.name} for ${E.hitDamage(s, react.awaiting)}. Dodge, Counter, or take the hit?` };
-    }
-    if (game.note) return game.note;
-    if (s.phase === "draft") {
-      const p = decider();
-      const left = 3 - s.players[p].chars.length;
-      if (!isHuman(p)) return { text: `${NAMES[p]} is picking a champion.` };
-      return { text: `Tap a champion to add them to your party: ${left} to pick. P2 picks last and moves first.` };
-    }
-    if (!isHuman(s.current)) return { text: `${NAMES[s.current]} is choosing its moves.` };
-    if (game.trading) return { text: `Pick 2 cards to give up for 1 from the deck (${game.trading.length} of 2).` };
-    const actor = E.currentActor(s);
-    if (!actor) return { text: "" };
-    if (game.selected != null) {
-      const card = cardOf(game.selected);
-      if (card) {
-        const def = defOf(card);
-        const tg = E.targetsFor(s, card);
-        const power = E.TYPE_INFO[def.type].stat ? ` (${E.cardPower(def, actor)} for ${actor.name})` : "";
-        const where = { enemyChar: " Tap an enemy to attack.", allyChar: " Tap an ally to heal.", koAlly: " Tap a fallen ally to revive." }[tg.kind] || "";
-        return { text: `${def.name}: ${E.describe(def)}${power}${where}` };
-      }
-    }
-    const any = s.players[s.current].hand.some((c) => E.isPlayable(s, c));
-    return { text: any ? `${actor.name} acts: pick a card to play, or skip.` : `${actor.name} has nothing to play. Trade 2 cards for 1, or skip.` };
-  }
-
-  /** The game-over line: who won, and the champion who did the most. */
-  function verdict() {
-    const s = game.state;
-    let best = null;
-    s.players.forEach((pl, p) => pl.chars.forEach((ch, c) => {
-      const st = s.stats[p + "-" + c] || { dmg: 0, heal: 0, ko: 0 };
-      const score = st.dmg + st.heal * 0.8 + st.ko * 6;
-      if (!best || score > best.score) best = { score, ch, st };
-    }));
-    const head = s.winner == null ? "Everyone fell." : `${who(s.winner) === "You" ? "You win" : NAMES[s.winner] + " wins"} on turn ${s.turn}.`;
-    return best ? `${head} Champion of the battle: ${best.ch.name}, with ${best.st.dmg} damage, ${best.st.heal} healing and ${plural(best.st.ko, "knockout")}.` : head;
-  }
-
-  function drawHint() {
-    const { text, error } = hintText();
-    els.hint.textContent = text;
-    els.hint.classList.toggle("is-error", !!error);
-  }
-
-  function drawActions() {
-    const s = game.state;
-    const react = reaction();
-    const turn = myTurn();
-    const show = (el, on) => { el.hidden = !on; };
-    const card = game.selected != null ? cardOf(game.selected) : null;
-    const noTarget = card && ["none", "donors", "opponent"].includes(E.targetsFor(s, card).kind);
-    show(els.again, s.phase === "over");
-    show(els.dodge, !!react);
-    show(els.counter, !!react);
-    show(els.take, !!react);
-    if (react) {
-      const hand = s.players[react.awaiting.p].hand;
-      els.dodge.disabled = !hand.some((c) => c.key === "dodge");
-      els.counter.disabled = !hand.some((c) => c.key === "counter");
-    }
-    const playing = s.phase === "play" && !react && isHuman(s.current);
-    show(els.cancel, playing && !!game.trading);
-    show(els.skip, playing && !game.trading);
-    show(els.trade, playing);
-    show(els.undo, playing && !game.trading);
-    show(els.play, playing && !game.trading && !!noTarget);
-    const actor = E.currentActor(s);
-    els.skip.textContent = actor ? "Skip " + actor.name : "Skip";
-    els.skip.disabled = !turn;
-    els.trade.disabled = !turn || !E.canTrade(s) || (game.trading && game.trading.length !== 2);
-    els.trade.textContent = game.trading ? "Trade 2 for 1" : "Trade";
-    els.trade.classList.toggle("ps-btn--primary", !!game.trading);
-    els.undo.disabled = !turn || !game.undo.length;
-    if (card && noTarget) els.play.textContent = "Play " + defOf(card).name;
-  }
-
-  function drawResults() {
-    const s = game.state;
-    els.results.hidden = s.phase !== "over";
-    if (s.phase !== "over") return;
-    const rows = [];
-    s.players.forEach((pl, p) => pl.chars.forEach((ch, c) => {
-      const st = s.stats[p + "-" + c] || { dmg: 0, heal: 0, ko: 0 };
-      rows.push(`<tr><td><span class="ps-dot ps-dot--${SIDE_COLOR[p]}"></span> ${ch.name}</td><td class="ps-num">${st.dmg}</td><td class="ps-num">${st.heal}</td><td class="ps-num">${st.ko}</td></tr>`);
-    }));
-    els.results.innerHTML = `<thead><tr><th></th><th class="ps-num">Damage</th><th class="ps-num">Healing</th><th class="ps-num">Knockouts</th></tr></thead><tbody>${rows.join("")}</tbody>`;
-  }
-
-  function render() {
-    drawStatus();
-    drawPool();
-    drawParties();
-    drawHand();
-    drawHint();
-    drawActions();
-    drawResults();
-    const d = decider();
-    seats.thinking(game.busy && d != null && !isHuman(d) ? d : -1);
-  }
-
-  /* ------------------------------------------------------------ effects */
-
-  /** Numbers that rise off a champion: damage, healing, a dodge. */
-  function effects(events) {
-    if (Playset.calm() || !SPEEDS[game.options.speed].gap) return;
-    const at = (p, c) => els.parties[p] && els.parties[p].children[c];
-    const say = (p, c, text, kind) => {
-      const el = at(p, c);
-      if (!el) return;
-      const f = document.createElement("span");
-      f.className = "float is-" + kind;
-      f.textContent = text;
-      f.setAttribute("aria-hidden", "true");
-      el.append(f);
-      setTimeout(() => f.remove(), 1100);
-    };
-    for (const e of events) {
-      if (e.type === "damage") say(e.p, e.c, "−" + e.amount, "hurt");
-      else if (e.type === "heal") say(e.p, e.c, "+" + e.amount, "heal");
-      else if (e.type === "revive") say(e.p, e.c, "+" + e.amount, "heal");
-      else if (e.type === "dodge") say(e.p, e.c, "Dodge", "info");
-      else if (e.type === "counter") say(e.p, e.c, "Counter", "info");
-      else if (e.type === "ko") {
-        const el = at(e.p, e.c);
-        if (el) { el.classList.remove("is-hit"); void el.offsetWidth; el.classList.add("is-hit"); }
-      }
-    }
-  }
-
-  /** What a move did, in a line, from the engine's own log. */
-  function sayResult(before, after) {
-    const last = before.log.length ? before.log[before.log.length - 1] : null;
-    let start = after.log.length;
-    while (start > 0 && after.log[start - 1] !== undefined && !(last && same(after.log[start - 1], last))) start--;
-    const fresh = after.log.slice(start).filter((l) => !["turn", "system", "win", "elim"].includes(l.kind));
-    return fresh.slice(-2).map((l) => l.text).join(" ");
-  }
-  const same = (a, b) => a.text === b.text && a.turn === b.turn && a.kind === b.kind;
-
-  /* ------------------------------------------------------------ playing */
-
-  /** Make a move for whoever decides now, then draw it. Gives back true if it went through. */
-  function apply(action) {
-    const before = game.state;
-    let next;
-    try {
-      next = E.dispatch(before, action);
-    } catch (e) {
-      game.note = { text: e.message + ".", error: true };
-      render();
-      return false;
-    }
-    game.state = next;
-    const said = sayResult(before, next);
-    game.note = said ? { text: said } : null;
+  $("undo").addEventListener("click", () => {
+    stop();
+    const i = undoTo();
+    if (i < 0) return next();
+    steps = steps.slice(0, i + 1);
+    app.duel.moves = app.duel.moves.slice(0, i);
+    selected = advice = null;
     save();
-    render();
-    effects(next.events);
-    return true;
-  }
-
-  /** A move by a person: kept for Undo while it's still their turn. */
-  function act(action) {
-    const s = game.state;
-    const before = s;
-    const own = s.phase === "play" && !s.pending && isHuman(s.current);
-    game.selected = null;
-    if (!apply(action)) return;
-    const now = game.state;
-    if (own && now.phase === "play" && now.current === before.current && !now.pending) game.undo.push(before);
-    else game.undo = [];
-    after();
-  }
-
-  /** After any move: start the AI if it decides next. */
-  function after() {
-    if (over()) return;
-    const d = decider();
-    if (d != null && !isHuman(d) && !game.busy) aiTurn();
-  }
-
-  /** The AI plays its moves (and answers attacks) one at a time, at the chosen speed. */
-  async function aiTurn() {
-    const token = ++game.token;
-    game.busy = true;
-    render();
-    await pause(SPEEDS[game.options.speed].think);
-    while (token === game.token && !over()) {
-      const p = decider();
-      if (p == null || isHuman(p)) break;
-      const s = E.clone(game.state);
-      s.players[p].difficulty = AI_LEVEL[game.seats[p]];
-      let action;
-      try {
-        action = AI.chooseAction(s);
-      } catch (e) {
-        action = null;
-      }
-      if (!action || !apply(action)) {
-        if (!apply(s.pending ? { type: "react", choice: "none" } : { type: "pass" })) break;
-      }
-      game.undo = [];
-      await pause(SPEEDS[game.options.speed].gap);
-    }
-    if (token !== game.token) return;
-    game.busy = false;
-    render();
-  }
-
-  function stopAI() {
-    game.token++;
-    game.busy = false;
-  }
-
-  function newGame() {
-    stopAI();
-    let s = E.createGame({ players: NAMES.map((name, p) => ({ name, kind: isHuman(p) ? "human" : "cpu" })) });
-    if (game.setup.teams === "random") {
-      Playset.random.shuffle(s.pool.slice()).slice(0, 6).forEach((key) => { s = E.dispatch(s, { type: "pick", key }); });
-    }
-    game.state = s;
-    game.undo = [];
-    game.selected = null;
-    game.trading = null;
-    game.note = null;
-    save();
-    render();
-    after();
-  }
-
-  /* ------------------------------------------------------------ taps */
-
-  function tapCard(id) {
-    const s = game.state;
-    if (reaction()) {
-      const card = s.players[s.pending.awaiting.p].hand.find((c) => c.id === id);
-      if (card && (card.key === "dodge" || card.key === "counter")) act({ type: "react", choice: card.key });
-      return;
-    }
-    if (!myTurn() || handOwner() !== s.current) return;
-    const card = cardOf(id);
-    if (!card) return;
-    game.note = null;
-    if (game.trading) {
-      const i = game.trading.indexOf(id);
-      if (i >= 0) game.trading.splice(i, 1);
-      else if (game.trading.length < 2) game.trading.push(id);
-      render();
-      return;
-    }
-    if (!E.isPlayable(s, card)) {
-      const def = defOf(card);
-      game.note = { error: true, text: def.type === "dodge" || def.type === "counter" ? `${def.name} is for when you're attacked.` : `${def.name} has nothing to do right now.` };
-      game.selected = null;
-      render();
-      return;
-    }
-    if (game.selected === id) {
-      // A second tap plays a card that needs no target.
-      const kind = E.targetsFor(s, card).kind;
-      if (["none", "donors", "opponent"].includes(kind)) return playSelected();
-      game.selected = null;
-    } else {
-      game.selected = id;
-      // With only one place to go, a card goes there at once.
-      const tg = E.targetsFor(s, card);
-      if (["enemyChar", "allyChar", "koAlly"].includes(tg.kind) && tg.options.length === 1 && tg.kind !== "allyChar") {
-        return act({ type: "play", cardId: id, target: tg.options[0] });
-      }
-    }
-    render();
-  }
-
-  function tapChamp(p, c) {
-    const s = game.state;
-    if (myTurn() && game.selected != null && targetKeys().has(p + "-" + c)) {
-      act({ type: "play", cardId: game.selected, target: { p, c } });
-      return;
-    }
-    const ch = s.players[p] && s.players[p].chars[c];
-    if (!ch) return;
-    const ab = E.ABILITIES[ch.key];
-    game.note = { text: `${ch.name} ${E.CHAR_BY_KEY[ch.key].title}. ${ab.name}: ${ab.text(2)}` };
-    render();
-  }
-
-  function playSelected() {
-    const s = game.state;
-    const card = game.selected != null ? cardOf(game.selected) : null;
-    if (!myTurn() || !card) return;
-    const tg = E.targetsFor(s, card);
-    if (["enemyChar", "allyChar", "koAlly"].includes(tg.kind)) return; // the hint already asks for a target
-    const action = { type: "play", cardId: card.id };
-    if (tg.kind === "donors") action.donors = AI.absorbPlan(s, card);
-    if (tg.kind === "opponent") action.target = tg.options[0];
-    if (tg.kind === "donors" && !action.donors.length) {
-      game.note = { error: true, text: `${E.currentActor(s).name} can't take on any more damage.` };
-      render();
-      return;
-    }
-    act(action);
-  }
-
-  function skip() {
-    if (!myTurn()) return;
-    game.trading = null;
-    act({ type: "pass" });
-  }
-
-  function trade() {
-    if (!myTurn() || !E.canTrade(game.state)) return;
-    if (!game.trading) {
-      game.trading = [];
-      game.selected = null;
-      game.note = null;
-      render();
-      return;
-    }
-    if (game.trading.length !== 2) return;
-    const ids = game.trading;
-    game.trading = null;
-    act({ type: "trade", cardIds: ids });
-  }
-
-  function undo() {
-    if (!myTurn() || !game.undo.length) return;
-    game.state = game.undo.pop();
-    game.selected = null;
-    game.trading = null;
-    game.note = null;
-    save();
-    render();
-  }
-
-  function react(choice) {
-    const r = reaction();
-    if (!r) return;
-    const hand = game.state.players[r.awaiting.p].hand;
-    if (choice !== "none" && !hand.some((c) => c.key === choice)) return;
-    act({ type: "react", choice });
-  }
-
-  /* ------------------------------------------------------------ controls */
-
-  els.field.addEventListener("click", (e) => {
-    const pick = e.target.closest(".champ--pool");
-    if (pick) {
-      if (humanDecides() && !game.busy && game.state.phase === "draft") act({ type: "pick", key: pick.dataset.key });
-      return;
-    }
-    const el = e.target.closest(".champ");
-    if (el && el.dataset.p != null) tapChamp(+el.dataset.p, +el.dataset.c);
+    settle();
+    renderDuel();
   });
-  els.hand.addEventListener("click", (e) => {
-    const el = e.target.closest(".card");
-    if (el) tapCard(+el.dataset.id);
+  $("advice").addEventListener("click", () => {
+    stop();
+    const s = now();
+    if (s.over || isAi(s.turn)) return next();
+    advice = selected = RBC.choose(s, "high", random);
+    drawBars();
+    renderDuel();
   });
-  els.skip.addEventListener("click", skip);
-  els.trade.addEventListener("click", trade);
-  els.undo.addEventListener("click", undo);
-  els.play.addEventListener("click", playSelected);
-  els.cancel.addEventListener("click", () => { game.trading = null; render(); });
-  els.dodge.addEventListener("click", () => react("dodge"));
-  els.counter.addEventListener("click", () => react("counter"));
-  els.take.addEventListener("click", () => react("none"));
-  els.again.addEventListener("click", newGame);
-
-  const seats = Playset.seats(els.seats, {
-    sides: NAMES.map((name) => ({ name })),
-    value: game.seats,
-    onPick(p, id) {
-      if (game.seats[p] === id) return;
-      game.seats[p] = id;
-      // A person taking over the side that's deciding stops the AI where it is.
-      if (decider() === p) {
-        stopAI();
-        game.undo = [];
-        game.selected = null;
-        game.trading = null;
-        game.note = null;
-      }
+  function select(id) {
+    stop();
+    const s = now();
+    if (s.over || isAi(s.turn)) return next(); // stop() held the computer's move: carry on with it
+    if (!RBC.getMoves(s).includes(id)) return;
+    if (selected === id) return act(id);
+    selected = id;
+    drawBars();
+    renderDuel();
+  }
+  $("hand").addEventListener("click", (e) => {
+    const b = e.target.closest(".card");
+    if (!b) return;
+    if (b.getAttribute("aria-disabled") && b.dataset.id !== REST && !playing) renderHint(about(b.dataset.id));
+    select(b.dataset.id);
+  });
+  for (const who of [0, 1])
+    $("mini-" + who).addEventListener("click", (e) => {
+      const b = e.target.closest(".chip");
+      if (b) renderHint(about(b.dataset.id));
+    });
+  $("play").addEventListener("click", () => selected && select(selected));
+  $("again").addEventListener("click", () => {
+    stop();
+    const s = now();
+    if (!inRun()) {
+      app.duel = { ...app.duel, first: 1 - app.duel.first, moves: [] };
+      return show("duel");
+    }
+    let run = app.run;
+    if (s.winner === 0) {
+      run = { ...run, at: run.at + 1, need: 1 };
+      if (run.at === run.line.length) {
+        run.need = 0;
+        app.wins[run.hero] = { ...app.wins[run.hero], [run.mode]: true };
+      } else run.offer = RBC.rewards(run, random);
+    } else if (s.winner === 1) run = { ...run, hearts: run.hearts - 1 };
+    app.run = run;
+    app.duel = null;
+    show("picking");
+  });
+  Playset.confirm($("leave"), {
+    again: "Leave this one?",
+    when: () => app.screen === "duel" && !now().over,
+    onConfirm: () => show("setup"),
+  });
+  const seats = Playset.seats($("seats"), {
+    sides: [{ name: "P1" }, { name: "P2" }],
+    levels: ["low", "mid", "high"].map((id) => ({ id, name: NAMES[id] })),
+    value: app.seats,
+    onPick: (side, value) => {
+      app.seats[side] = value;
       save();
-      render();
-      after();
+      if (app.screen !== "duel") return;
+      stop();
+      selected = null;
+      settle();
+      renderDuel();
+      next();
     },
   });
 
-  // New game: how the champions are chosen applies from the next game.
-  const teamsHint = () => {
-    els.teamsHint.textContent = game.setup.teams === "draft" ? "Take turns picking three champions each." : "Each side gets three champions at random.";
-  };
-  Playset.choice(els.teams, {
-    label: "Champions",
-    options: TEAMS,
-    value: game.setup.teams,
-    onPick(id) { game.setup.teams = id; teamsHint(); save(); },
-  });
-  teamsHint();
-  Playset.confirm(els.newGame, {
-    again: "Tap again to give up this battle",
-    when: () => !over() && game.state.phase === "play" && game.state.turn > 2,
-    onConfirm: newGame,
-  });
-  Playset.choice(els.speed, {
-    label: "Speed",
-    options: Playset.SPEEDS.map((name, id) => ({ id, name })),
-    value: game.options.speed,
-    onPick(id) { game.options.speed = id; save(); },
-  });
-
-  // Keys: 1-9 pick a card, Enter play, S skip, T trade, D / C / N answer an attack, Z undo, Esc cancel.
   document.addEventListener("keydown", (e) => {
-    if (e.target.closest && e.target.closest("input, select, textarea, dialog")) return;
-    if (e.altKey) return;
-    const k = e.key.toLowerCase();
-    if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); undo(); return; }
-    if (e.ctrlKey || e.metaKey) return;
-    if (/^[1-9]$/.test(k)) {
-      const el = els.hand.children[+k - 1];
-      if (el && el.dataset.id) {
-        e.preventDefault();
-        el.focus({ preventScroll: true });
-        tapCard(+el.dataset.id);
-      }
-      return;
-    }
-    // Enter on any button but a picked card presses that button.
-    if (k === "enter" && e.target.closest && e.target.closest("button, a, summary") && !e.target.closest(".is-selected, .is-picked")) return;
-    const keys = {
-      enter: () => { if (game.trading) trade(); else playSelected(); },
-      s: skip, t: trade, z: undo,
-      d: () => react("dodge"), c: () => react("counter"), n: () => react("none"),
-      escape: () => { if (game.selected != null || game.trading) { game.selected = null; game.trading = null; render(); } },
-    };
-    if (!keys[k]) return;
-    e.preventDefault();
-    keys[k]();
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
+    const box = app.screen === "duel" ? $("hand") : app.screen === "picking" ? $("offer") : null;
+    if (!box) return;
+    const key = e.key.toLowerCase();
+    const cards = [...box.querySelectorAll(".card:not(.card--rest)")];
+    if (/^[1-9]$/.test(key) && cards[key - 1]) cards[key - 1].click();
+    else if (key === "escape" && selected) {
+      selected = null;
+      if (app.screen === "duel") { drawBars(); renderDuel(); } else renderPicking();
+    } else if (app.screen !== "duel") return;
+    else if (key === "b") box.querySelector(".card--rest")?.click();
+    else if (key === "z" && !$("undo").hidden) $("undo").click();
+    else if (key === "h" && !$("advice").hidden) $("advice").click();
+    else if (key === "enter" && selected && !e.target.closest("button, a, summary")) select(selected);
   });
 
-  /* ------------------------------------------------------------ start */
+  /* ---------- the screens ---------- */
 
-  // For the tests and the thumbnails.
-  window.RPGApp = { game, render, newGame, act, save };
+  function show(screen) {
+    clearTimeout(timer);
+    if (playing) cancelAnimationFrame(playing.frame);
+    playing = null;
+    selected = advice = null;
+    app.screen = screen;
+    save();
+    for (const id of ["setup", "picking", "duel"]) $(id).hidden = id !== screen;
+    if (screen === "setup") renderSetup();
+    else if (screen === "picking") { renderPicking(); autoPick(); }
+    else {
+      replay();
+      view = null;
+      settle();
+      renderDuel();
+      next();
+    }
+    scrollTo(0, 0);
+  }
 
-  if (game.state) {
-    render();
-    after();
-  } else newGame();
+  let first = app.screen;
+  if ((first === "duel" && !app.duel) || (first === "picking" && !app.draft && !app.run)) first = "setup";
+  try {
+    show(first);
+  } catch (e) {
+    // A game saved by an older version that the cards no longer fit: start afresh, but keep the stars.
+    Object.assign(app, fresh(), { wins: app.wins || {} });
+    show("setup");
+  }
+  window.RPGApp = { app, act, settle: stop, show, state: now };
 })();

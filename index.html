@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>RPG Battle Card Game</title>
-    <meta name="description" content="A fantasy card battle for two: draft three champions each, then play attack, heal and trick cards until one party is knocked out, against a friend or the AI." />
+    <meta name="description" content="A card duel where time is all you spend: every card lands a few beats after you play it, in plain sight. Draft a hand against a friend or the AI, or take one hero through the Gauntlet." />
     <link rel="icon" href="https://bracketdash.github.io/hatchlings/images/egg.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/playset@1/playset.css" />
     <link rel="stylesheet" href="https://bracketdash.github.io/hatchlings/plugs.css" />
@@ -22,77 +22,96 @@
         <div class="ps-header__tools">
           <ps-help>
             <h2>How to play RPG Battle Card Game</h2>
-            <p>Two players each lead a party of three champions into battle with a shared deck of 100 action cards. The last player with a champion standing wins.</p>
-            <h3>The draft</h3>
-            <p>Players take turns picking champions until each has three: P1 picks first, so P2, who picks last, takes the first turn. Each champion has HP, <b>STR</b> (how hard their attacks hit), <b>MAG</b> (how much their heals restore) and an ability of their own.</p>
-            <h3>How a turn works</h3>
+            <p>Two heroes, one timeline. Knock the other hero down to 0 health. There’s no luck in a duel and nothing is hidden: you both see every card.</p>
+            <h3>Time is all you spend</h3>
             <ul>
-              <li>Your standing champions act one at a time, left to right. Each plays one card from your hand, or skips.</li>
-              <li>Attacks deal the actor's STR times the card's number; heals restore MAG times it. Attack All hits every enemy champion.</li>
-              <li><b>Absorb</b> moves damage from your other champions onto the actor. <b>Revive</b> brings back a knocked-out champion. Discard, Draw and Steal play with the cards in hand.</li>
-              <li>Any time on your turn you may <b>trade</b> 2 cards for 1 from the deck, as often as you like.</li>
-              <li>At the end of your turn, draw back up to 5 cards, or draw 1 if you already hold 5 or more.</li>
+              <li>The number on a card is how many <b>beats</b> it takes. Play a 3 on beat 5 and it lands on beat 8. You can’t do anything else until then.</li>
+              <li>Whoever is ready first acts next. While your foe winds up a 6-beat Meteor, you may fit in three or four cards of your own.</li>
+              <li>If you’re both ready on the same beat, whoever has waited longer goes first. Cards that land on the same beat land together, guards before hits.</li>
             </ul>
-            <h3>Quick actions</h3>
-            <p>When one of your champions is attacked, you may answer with <b>Dodge</b> (no damage) or <b>Counter</b> (the attacker takes the damage instead). They can't be played on your own turn.</p>
-            <h3>The champions</h3>
+            <h3>Catching your breath</h3>
+            <p>A card you’ve played is spent. <b>Catch your breath</b> takes 3 beats and picks up all of them, but any hit on you meanwhile does 2 more. Choose your moment.</p>
+            <h3>Defending</h3>
             <ul>
-              <li><b>Vex</b>: when she dodges, the attacker takes 2. <b>Kalen</b>: restores 3 HP when his attack lands.</li>
-              <li><b>Anya</b>: her attacks can't be dodged or countered. <b>Sera</b>: enemies must attack her while she stands, and each hit deals 2 less.</li>
-              <li><b>Gideon</b>: draws a card when he knocks someone out. <b>Mystra</b>: her heals and revives restore 3 more.</li>
-              <li><b>Sybil</b>: while she stands, you draw up to 6. <b>Thorne</b>: +2 STR at half HP or less.</li>
+              <li><b>Guard</b> takes a little off every hit, so it’s best against many small ones.</li>
+              <li><b>Dodge</b> and <b>Parry</b> make one hit miss, however big. A small hit first will use them up.</li>
+              <li>You hold one of them at a time: a new one replaces the old. The bars on the timeline show how long each lasts.</li>
+            </ul>
+            <h3>More words on the cards</h3>
+            <ul>
+              <li><b>Push</b>: whatever the foe is doing takes longer. <b>Stop</b>: the card they’re in the middle of is lost.</li>
+              <li><b>Burn</b>: 1 health a beat, past any guard. <b>Charge</b>: your next hit that connects does more.</li>
+              <li>From beat 40 night falls, and every hit does more and more.</li>
+            </ul>
+            <h3>The two ways to play</h3>
+            <ul>
+              <li><b>Gauntlet</b>: one hero, six rivals, three hearts. Each win adds a card or a charm to your hero. Orrin the Clockmaker waits at the end.</li>
+              <li><b>Duel</b>: choose two heroes, then take turns drafting four cards each. Play a friend on one screen, or the AI. Undo and Hint are here to help you learn.</li>
             </ul>
             <h3>Tips</h3>
             <ul>
-              <li>Save a Revive for your hardest hitter.</li>
-              <li>Knock out Sera first, or every single attack has to go through her.</li>
+              <li>A green mark means a card lands before your foe can answer it.</li>
+              <li>Tap your foe’s cards to read them. If they have nothing quick left, that’s the time for your biggest swing.</li>
             </ul>
           </ps-help>
           <ps-theme-toggle></ps-theme-toggle>
         </div>
       </header>
-      <div class="ps-container ps-panes">
-        <div class="ps-pane ps-pane--sticky">
-          <p class="ps-turn" id="status" aria-live="polite"></p>
-          <dl class="ps-facts" id="facts"></dl>
-          <div class="field" id="field">
-            <div class="party" id="party-1" role="group" aria-label="P2's champions"></div>
-            <div class="pool" id="pool" hidden></div>
-            <div class="party" id="party-0" role="group" aria-label="P1's champions"></div>
-          </div>
-          <p class="ps-hint" id="hint" aria-live="polite"></p>
-          <div class="hand" id="hand" role="group" aria-label="Your hand"></div>
-          <div class="ps-row actions">
-            <button type="button" id="skip">Skip</button>
-            <button type="button" id="trade">Trade</button>
-            <button type="button" id="undo">Undo</button>
-            <button type="button" id="play" class="ps-btn--primary">Play</button>
-            <button type="button" id="dodge">Dodge</button>
-            <button type="button" id="counter">Counter</button>
-            <button type="button" id="take">Take the hit</button>
-            <button type="button" id="cancel">Cancel</button>
-            <button type="button" id="again" class="ps-btn--primary">Play again</button>
-          </div>
+      <div class="ps-container ps-panes" id="setup">
+        <div class="ps-pane">
+          <h2 class="ps-sr-only">Choose a hero</h2>
+          <div id="mode" class="ps-segmented--block"></div>
+          <p class="ps-hint" id="mode-hint"></p>
+          <div id="target" class="ps-segmented--block"></div>
+          <div class="heroes" id="heroes" role="group" aria-label="Heroes"></div>
         </div>
         <div class="ps-pane">
+          <div class="sheet" id="sheet" aria-live="polite"></div>
+          <div id="levels" class="ps-segmented--block"></div>
+          <button type="button" class="ps-btn--primary ps-btn--block" id="start"></button>
+          <button type="button" class="ps-btn--block" id="resume" hidden>Back to your game</button>
+        </div>
+      </div>
+
+      <div class="ps-container ps-panes" id="picking" hidden>
+        <div class="ps-pane">
+          <p class="ps-turn" id="pick-status" aria-live="polite"></p>
+          <ol class="ladder" id="ladder"></ol>
+          <p class="ps-hint" id="pick-lead"></p>
+          <div class="cards" id="offer" role="group" aria-label="Cards to choose from"></div>
+          <p class="ps-hint ps-hint--board" id="pick-hint" aria-live="polite"></p>
+          <button type="button" class="ps-btn--primary ps-btn--block" id="take">Take it</button>
+          <button type="button" class="ps-btn--primary ps-btn--block" id="fight">Fight</button>
+        </div>
+        <div class="ps-pane" id="decks"></div>
+      </div>
+
+      <div class="ps-container ps-panes" id="duel" hidden>
+        <div class="ps-pane ps-pane--sticky">
+          <p class="ps-turn" id="status" aria-live="polite"></p>
+          <div class="arena" id="arena">
+            <div class="fighter" id="fighter-1"><div class="fighter__in"></div><div class="floats" aria-hidden="true"></div></div>
+            <div class="mini" id="mini-1" role="group"></div>
+            <div class="track" id="track" aria-hidden="true"><div class="tape" id="tape"></div><div class="now"></div></div>
+            <div class="mini" id="mini-0" role="group"></div>
+            <div class="fighter" id="fighter-0"><div class="fighter__in"></div><div class="floats" aria-hidden="true"></div></div>
+          </div>
+          <p class="ps-hint" id="hint" aria-live="polite"></p>
+        </div>
+        <div class="ps-pane">
+          <div class="cards" id="hand" role="group" aria-label="Your hand"></div>
+          <div class="ps-row actions">
+            <button type="button" id="undo">Undo</button>
+            <button type="button" id="advice">Hint</button>
+            <button type="button" id="play" class="ps-btn--primary">Play</button>
+            <button type="button" id="again" class="ps-btn--primary">Rematch</button>
+          </div>
           <div id="seats"></div>
-          <table class="ps-table results" id="results" hidden></table>
-          <details class="ps-details" id="setup">
-            <summary>New game</summary>
-            <div class="ps-field">
-              <span class="ps-field__label">Champions</span>
-              <div id="teams" class="ps-segmented--block"></div>
-              <p class="ps-hint" id="teams-hint"></p>
-            </div>
-            <div><button type="button" id="new" class="ps-btn--block">Start a new game</button></div>
+          <details class="ps-details">
+            <summary>What happened</summary>
+            <ol class="log" id="log"></ol>
           </details>
-          <details class="ps-details" id="options">
-            <summary>Options</summary>
-            <div class="ps-field">
-              <span class="ps-field__label">Speed</span>
-              <div id="speed" class="ps-segmented--block"></div>
-            </div>
-          </details>
+          <button type="button" class="ps-btn--block" id="leave">New game</button>
         </div>
       </div>
       <div class="ps-container app-foot">
@@ -112,8 +131,11 @@
     </main>
     <script src="https://cdn.jsdelivr.net/npm/playset@1/playset.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/playset@1/plugins/utils/playset-utils.js"></script>
-    <script src="engine.js"></script>
+    <script src="https://bracketdash.github.io/hatchlings/speed.js"></script>
+    <script src="cards.js"></script>
+    <script src="game.js"></script>
     <script src="ai.js"></script>
+    <script src="art.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

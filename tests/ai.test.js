@@ -1,109 +1,63 @@
-// RPG Battle Card Game: tests for the AI. Run with: npm test, or node tests/ai.test.js (or npm test).
-const assert = require("assert").strict;
-const { check: test, done } = require("./check.js").suite();
-const E = require("../engine.js");
-const AI = require("../ai.js");
-const { battle, cardIn } = require("./helpers.js");
+// The computer player: it finds wins, and each level beats the one below it.
+const { check, eq, section, done } = require("./check.js").suite();
+const { HEROES, POOL } = require("../cards.js");
+const G = require("../game.js");
+const A = require("../ai.js");
 
-function playOut(players, seed, maxSteps = 6000) {
-  let s = E.createGame({ seed, players });
-  let steps = 0;
-  while (s.phase !== "over" && steps < maxSteps) {
-    const action = AI.chooseAction(s);
-    s = E.dispatch(s, action); // throws if the AI ever picks an illegal move
-    if (s.phase !== "draft") {
-      assert.equal(E.cardCount(s), 100, "cards are never created or lost");
-      s.players.forEach((p) =>
-        p.chars.forEach((ch) => {
-          assert.ok(ch.hp >= 0 && ch.hp <= ch.maxHP, `${ch.name} hp in range`);
-          assert.equal(ch.isKO, ch.hp === 0, `${ch.name} KO flag matches hp`);
-        }),
-      );
-    }
-    steps++;
+let seed = 20;
+const random = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
+const some = (list, n) => { const left = list.slice(); return Array.from({ length: n }, () => left.splice(Math.floor(random() * left.length), 1)[0]); };
+const duel = (n) => { const h = some(Object.keys(HEROES), 2), c = some(POOL, 8); return G.newDuel({ hero: h[0], cards: c.slice(0, 4) }, { hero: h[1], cards: c.slice(4) }, n % 2); };
+
+section("search", () => {
+  const s = duel(0);
+  s.players[0].hand = ["meteor", "jab", "cleave"];
+  s.players[1].hp = 2;
+  s.players[1].ready = 5; // too busy to answer
+  eq("plays the hit that wins at once", A.choose(s, "high", random), "jab");
+  // The search skips lines that can't matter; a plain one that tries everything must agree.
+  const plain = (x, me, depth) => {
+    if (x.over || !depth) return A.judge(x, me);
+    const v = G.getMoves(x).map((m) => plain(G.play(x, m), me, depth - 1));
+    return x.turn === me ? Math.max(...v) : Math.min(...v);
+  };
+  let wrong = 0;
+  for (let n = 0; n < 40; n++) {
+    let x = duel(n);
+    for (let k = 0; k < n % 12 && !x.over; k++) x = G.play(x, some(G.getMoves(x), 1)[0]);
+    if (x.over) continue;
+    const scored = A.scoreMoves(x, 4);
+    const slow = G.getMoves(x).map((m) => [m, plain(G.play(x, m), x.turn, 3)]);
+    if (scored.some(({ move, score }) => Math.abs(score - slow.find(([m]) => m === move)[1]) > 1e-9)) wrong++;
+    const best = Math.max(...slow.map(([, v]) => v));
+    if (Math.abs(slow.find(([m]) => m === A.choose(x, { depth: 4, slip: 0 }))[1] - best) > 1e-9) wrong++;
   }
-  return s;
-}
+  eq("agrees with a full search", wrong, 0);
+});
 
-for (const n of [2, 3, 4]) {
-  test(`${n}-player CPU games always finish legally with a winner`, () => {
-    const players = Array.from({ length: n }, (_, i) => ({
-      kind: "cpu",
-      difficulty: ["easy", "normal", "hard"][i % 3],
-    }));
-    for (let seed = 1; seed <= 25; seed++) {
-      const s = playOut(players, seed * 7919);
-      assert.equal(s.phase, "over", `seed ${seed} finished`);
-      assert.ok(s.winner != null);
-      assert.equal(s.players.filter((p) => !p.eliminated).length, 1);
+section("levels", () => {
+  const share = (up, down, games) => {
+    let won = 0;
+    for (let n = 0; n < games; n++) {
+      let s = duel(n);
+      const side = (n >> 1) % 2;
+      while (!s.over) s = G.play(s, A.choose(s, s.turn === side ? up : down, random));
+      if (s.winner === side) won++;
     }
-  });
-}
-
-test("normal CPU beats an easy CPU more often than not", () => {
-  let wins = 0;
-  const games = 60;
-  for (let i = 0; i < games; i++) {
-    // alternate seats so first-player advantage cancels out
-    const normalSeat = i % 2;
-    const players = [0, 1].map((p) => ({ kind: "cpu", difficulty: p === normalSeat ? "normal" : "easy" }));
-    const s = playOut(players, 1000 + i);
-    if (s.winner === normalSeat) wins++;
-  }
-  assert.ok(wins > games * 0.55, `normal won ${wins}/${games}`);
+    return won / games;
+  };
+  const mid = share("mid", "low", 300);
+  check("Mid beats Low about four times in five", mid > 0.68, mid);
+  const sharp = share("sharp", "mid", 100);
+  check("Sharp beats Mid more often than not", sharp > 0.55, sharp);
+  const high = share("high", "mid", 24);
+  check("High beats Mid more often than not", high > 0.55, high);
 });
 
-test("CPU finishes off a nearly-KO'd enemy when it can", () => {
-  const s = battle({ hands: [["attack1", "heal1"], []] });
-  s.players[1].chars[1].hp = 3; // Gideon at 3; Vex hits for 4
-  const action = AI.chooseAction(s);
-  assert.equal(action.type, "play");
-  assert.equal(action.cardId, cardIn(s, 0, "attack1"));
-  assert.deepEqual(action.target, { p: 1, c: 1 });
+section("the draft", () => {
+  check("every card in the pool has a value", POOL.every((id) => A.DRAFT[id] > 0) && Object.keys(A.DRAFT).length === POOL.length);
+  let d = G.newDraft(random);
+  while (G.picker(d) !== null) d = G.pick(d, A.choosePick(d, "low", random));
+  eq("it picks until both have four", d.picks.map((p) => p.length), [4, 4]);
 });
-
-test("CPU dodges a lethal hit", () => {
-  let s = battle({ hands: [["attack3"], ["dodge"]] });
-  s.players[1].chars[1].hp = 10;
-  s = E.dispatch(s, { type: "play", cardId: cardIn(s, 0, "attack3"), target: { p: 1, c: 1 } });
-  s.players[1].difficulty = "normal";
-  assert.deepEqual(AI.chooseAction(s), { type: "react", choice: "dodge" });
-});
-
-test("CPU absorb plan never knocks out its own actor", () => {
-  const s = battle({ teams: [["vex", "sera", "kalen"], ["anya", "gideon", "mystra"]], hands: [["absorb3"], []] });
-  s.players[0].chars[0].hp = 5;
-  s.players[0].chars[1].hp = 10;
-  const plan = AI.absorbPlan(s, s.players[0].hand[0]);
-  const total = plan.reduce((a, d) => a + d.amt, 0);
-  assert.ok(total <= 4 && total > 0);
-});
-
-test("CPU trades its two weakest cards when its champion can't play anything", () => {
-  const s = battle({ hands: [["heal1", "revive1", "dodge"], []] });
-  s.players[0].kind = "cpu";
-  s.players[0].difficulty = "hard";
-  const action = AI.chooseAction(s);
-  assert.equal(action.type, "trade");
-  assert.deepEqual(new Set(action.cardIds), new Set([cardIn(s, 0, "heal1"), cardIn(s, 0, "revive1")]), "keeps the Dodge");
-  const next = E.dispatch(s, action);
-  assert.equal(next.players[0].hand.length, 2);
-  assert.equal(next.actor, 0, "the champion still gets to act");
-});
-
-test("CPU doesn't trade when it has something to play, or on Easy", () => {
-  const s = battle({ hands: [["attack1", "heal1", "revive1"], []] });
-  s.players[0].difficulty = "hard";
-  assert.notEqual(AI.chooseAction(s).type, "trade");
-  const stuck = battle({ hands: [["heal1", "revive1"], []] });
-  stuck.players[0].difficulty = "easy";
-  assert.notEqual(AI.chooseAction(stuck).type, "trade");
-});
-
-test("CPU never trades away Dodge or Counter", () => {
-  const s = battle({ hands: [["dodge", "counter", "heal1"], []] });
-  s.players[0].difficulty = "hard";
-  assert.notEqual(AI.chooseAction(s).type, "trade", "only one card it would give up");
-});
-
 done();

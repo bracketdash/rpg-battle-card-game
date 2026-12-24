@@ -1,11 +1,8 @@
 {
   "name": "rpg-battle-card-game",
   "private": true,
-  "description": "A fantasy card battle for two: draft three champions each, then play attack, heal and trick cards until one party is knocked out, against a friend or the AI.",
+  "description": "A card duel where time is all you spend: every card lands a few beats after you play it, in plain sight. For two, or against the AI.",
   "scripts": {
     "test": "node --test"
-  },
-  "devDependencies": {
-    "playset": "^1.1.2"
   }
 }
