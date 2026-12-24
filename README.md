@@ -8,9 +8,10 @@
 6. Played cards are spent. **Catch your breath** (3 beats) picks them all up, but hits on you meanwhile do 2 more.
 7. Tap the other side's cards to read them: nothing is hidden. Bring them to 0 health to win.
 8. In a Duel, Undo takes back your last move and Hint shows the move the AI would make at High. The Gauntlet has neither.
-9. Keys: 1 to 9 pick a card, B catches your breath, Enter plays, Esc lets a card go, Z undoes, H gives a hint.
+9. The AI can play for you. Under **You** (Gauntlet) or **P1** and **P2** (Duel), choose Manual or the AI at Low, Mid or High, on the first screen or at any time later. It picks the cards too, so you can watch a whole Gauntlet or a duel between two AIs, or take over halfway.
+10. Keys: 1 to 9 pick a card, B catches your breath, Enter plays, Esc lets a card go, Z undoes, H gives a hint.
 
-The game is saved as you go. Heroes who have won the Gauntlet get a star (red for Hard), and the first win lets you play as Orrin.
+The game is saved as you go. Heroes who have won the Gauntlet get a star (red for Hard), and the first win lets you play as Orrin. A run the AI played any part of doesn't count.
 
 ## How it works
 

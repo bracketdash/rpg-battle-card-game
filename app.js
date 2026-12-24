@@ -11,9 +11,10 @@
   const rate = () => window.AnimationSpeed?.rate() ?? 1;
 
   /* ---------- what's going on ----------
+     app.seats is who plays each side of a Duel, and app.mine who plays your hero in the Gauntlet.
      app.screen: setup, picking (a draft, or a Gauntlet's cards) or duel.
      app.duel: { a, b, first, moves }, enough to play it all again; `steps` below is made from it. */
-  const fresh = () => ({ mode: "gauntlet", level: "normal", seats: ["manual", "mid"], heroes: ["vex", "any"], screen: "setup", draft: null, run: null, duel: null, wins: {} });
+  const fresh = () => ({ mode: "gauntlet", level: "normal", seats: ["manual", "mid"], mine: "manual", heroes: ["vex", "any"], screen: "setup", draft: null, run: null, duel: null, wins: {} });
   const app = Object.assign(fresh(), Playset.store.read(KEY, {}));
   let steps = []; // [{ state, log }], one for each move, the first for the start
   let selected = null; // the card picked but not played yet
@@ -24,11 +25,12 @@
 
   const now = () => steps[steps.length - 1].state;
   const inRun = () => !!app.run && app.mode === "gauntlet";
-  const isAi = (who) => (inRun() ? who === 1 : app.seats[who] !== "manual");
-  const levelOf = (who) => (inRun() ? app.run.line[app.run.at].level : app.seats[who]);
+  const isAi = (who) => (inRun() ? who === 1 || app.mine !== "manual" : app.seats[who] !== "manual");
+  const levelOf = (who) => (inRun() ? (who === 1 ? app.run.line[app.run.at].level : app.mine) : app.seats[who]);
   /** The side whose hand is on the table: the player to act, or the person when the computer acts. */
   const viewer = () => {
     const s = now();
+    if (inRun()) return 0;
     if (!isAi(s.turn)) return s.turn;
     return isAi(1 - s.turn) ? s.turn : 1 - s.turn;
   };
@@ -125,6 +127,7 @@
     }).join("");
     $("sheet").innerHTML = sheet(app.heroes[target]);
     $("start").textContent = duel ? "Draft and duel" : `Enter the Gauntlet as ${HEROES[app.heroes[0]].name}`;
+    placeWho();
     $("resume").hidden = !(app.draft || app.duel || app.run);
   }
   const tag = (id) => (app.mode !== "duel" ? "" : [0, 1].filter((p) => app.heroes[p] === id).map((p) => `<span class="hero__tag hero__tag--${p}">P${p + 1}</span>`).join(""));
@@ -184,14 +187,15 @@
       const won = run.at === run.line.length;
       const need = run.need || 0;
       const foe = run.line[run.at];
-      $("pick-status").innerHTML = won ? "You won the Gauntlet!" : lost ? "Your run ends here" : need ? (run.cards.length ? "Choose your reward" : `Choose ${need} cards to begin`) : `Rival ${run.at + 1} of ${run.line.length}: ${HEROES[foe.hero].name}`;
+      const ai = isAi(0);
+      $("pick-status").innerHTML = ai && need && !won && !lost ? `${HEROES[run.hero].name} is choosing…` : won ? (run.helped ? "The Gauntlet is won!" : "You won the Gauntlet!") : lost ? "Your run ends here" : need ? (run.cards.length ? "Choose your reward" : `Choose ${need} cards to begin`) : `Rival ${run.at + 1} of ${run.line.length}: ${HEROES[foe.hero].name}`;
       $("pick-lead").textContent = won
-        ? `${HEROES[run.hero].name} beat all six rivals${run.mode === "hard" ? " on Hard" : ""}${run.hearts === RBC.HEARTS ? " without losing a heart" : ""}.${run.mode === "normal" ? " Next, try Hard, or Orrin." : ""}`
+        ? `${HEROES[run.hero].name} beat all six rivals${run.mode === "hard" ? " on Hard" : ""}${run.hearts === RBC.HEARTS ? " without losing a heart" : ""}.${run.helped ? " The AI helped, so there’s no star for this one." : run.mode === "normal" ? " Next, try Hard, or Orrin." : ""}`
         : lost ? `${HEROES[run.hero].name} beat ${run.at} of six rivals. A new run brings new cards and new rivals.`
         : need ? (run.cards.length ? "It stays with you for the rest of the run." : `${HEROES[run.hero].name} has four cards already. These join them for the whole run.`)
         : `${HEROES[foe.hero].name} has ${foe.hp} health and thinks at ${NAMES[foe.level]}. ${HEROES[foe.hero].says}`;
-      $("offer").innerHTML = need && !won && !lost ? run.offer.map((id) => cardHtml(id, { attrs: `aria-pressed="${selected === id}"` })).join("") : "";
-      $("take").hidden = !need || won || lost;
+      $("offer").innerHTML = need && !won && !lost ? run.offer.map((id) => cardHtml(id, { attrs: ai ? `aria-disabled="true"` : `aria-pressed="${selected === id}"` })).join("") : "";
+      $("take").hidden = !need || won || lost || ai;
       $("fight").hidden = !!need && !won && !lost;
       $("fight").textContent = won || lost ? "New game" : `Fight ${HEROES[foe.hero].name}`;
       const me = `<h2>${HEROES[run.hero].name}’s cards</h2>${cardList([...HEROES[run.hero].cards, ...run.cards, ...run.charms])}`;
@@ -211,6 +215,8 @@
       $("decks").innerHTML = [0, 1].map((p) => `<h2>${seat(p)}</h2><p class="ps-hint">${HEROES[app.fighters[p]].says}</p>${cardList([...HEROES[app.fighters[p]].cards, ...d.picks[p]])}`).join("");
     }
     $("take").disabled = !selected;
+    $("quit").hidden = !!run && (run.at === run.line.length || run.hearts === 0); // the big button says it then
+    placeWho();
     $("pick-hint").hidden = !!run && !run.need;
     $("pick-hint").innerHTML = selected ? about(selected) : $("take").hidden ? "" : "Tap a card to read it. Tap it again to take it.";
   }
@@ -235,10 +241,22 @@
   }
   function autoPick() {
     clearTimeout(timer);
+    if (app.screen !== "picking") return;
+    const later = (ms, then) => (timer = setTimeout(then, ms / rate()));
+    if (inRun()) {
+      const run = app.run;
+      if (!isAi(0) || !run.hearts || run.at === run.line.length) return;
+      if (!run.need) return later(2200, fight);
+      return later(1300, () => {
+        run.helped = true;
+        selected = RBC.chooseReward(run.offer, random);
+        takeCard();
+      });
+    }
     const d = app.draft;
-    if (app.screen !== "picking" || inRun() || !d) return;
     const who = RBC.picker(d);
-    if (who === null || !isAi(who)) return;
+    if (who === null) return isAi(0) && isAi(1) ? later(1800, fight) : undefined;
+    if (!isAi(who)) return;
     timer = setTimeout(() => {
       app.draft = RBC.pick(d, RBC.choosePick(d, app.seats[who], random));
       save();
@@ -266,18 +284,20 @@
     $("offer").querySelector(`[data-id="${selected}"]`).focus({ preventScroll: true });
   });
   $("take").addEventListener("click", takeCard);
-  $("fight").addEventListener("click", () => {
+  function fight() {
     if (inRun()) {
       const run = app.run;
       if (run.at === run.line.length || run.hearts === 0) {
         app.run = null;
         return show("setup");
       }
-      app.duel = { a: { hero: run.hero, cards: run.cards, charms: run.charms }, b: run.line[run.at], first: run.at % 2, moves: [] };
+      app.duel = { a: { hero: run.hero, cards: run.cards, charms: run.charms }, b: run.line[run.at], first: (run.at + (run.tries || 0)) % 2, moves: [] };
     } else app.duel = { a: { hero: app.fighters[0], cards: app.draft.picks[0] }, b: { hero: app.fighters[1], cards: app.draft.picks[1] }, first: app.draft.first, moves: [] };
     selected = null;
     show("duel");
-  });
+  }
+  $("fight").addEventListener("click", fight);
+  $("quit").addEventListener("click", () => show("setup")); // "Back to your game" is there if it was a slip
 
   /* ---------- the duel ----------
      `view` is what's drawn: it runs a little behind the game while a move is animated, and
@@ -450,7 +470,7 @@
     $("advice").disabled = s.over || ai;
     $("again").hidden = !s.over;
     $("again").textContent = !inRun() ? "Rematch" : s.winner === 0 ? "Onward" : s.winner === null || app.run.hearts > 1 ? "Try again" : "End the run";
-    $("seats").hidden = inRun();
+    placeWho();
     $("log").innerHTML = steps.slice(1).reverse().map((x) => `<li>${tell(x.log).join(" ")}</li>`).join("") || "<li>Nothing yet.</li>";
   }
   function summary() {
@@ -504,6 +524,7 @@
   function act(move) {
     stop();
     const log = [];
+    if (inRun() && now().turn === 0 && isAi(0)) app.run.helped = true;
     steps.push({ state: RBC.play(now(), move, log), log });
     app.duel.moves.push(move);
     selected = advice = null;
@@ -635,7 +656,10 @@
   function next() {
     clearTimeout(timer);
     const s = now();
-    if (app.screen !== "duel" || s.over || !isAi(s.turn)) return;
+    if (app.screen !== "duel") return;
+    // The computer playing your hero carries on with the run by itself.
+    if (s.over) return void (inRun() && isAi(0) && (timer = setTimeout(onward, 3000 / rate())));
+    if (!isAi(s.turn)) return;
     timer = setTimeout(() => act(RBC.choose(now(), levelOf(s.turn), random)), 480 / rate());
   }
 
@@ -685,7 +709,8 @@
       if (b) renderHint(about(b.dataset.id));
     });
   $("play").addEventListener("click", () => selected && select(selected));
-  $("again").addEventListener("click", () => {
+  $("again").addEventListener("click", onward);
+  function onward() {
     stop();
     const s = now();
     if (!inRun()) {
@@ -697,33 +722,48 @@
       run = { ...run, at: run.at + 1, need: 1 };
       if (run.at === run.line.length) {
         run.need = 0;
-        app.wins[run.hero] = { ...app.wins[run.hero], [run.mode]: true };
+        if (!run.helped) app.wins[run.hero] = { ...app.wins[run.hero], [run.mode]: true };
       } else run.offer = RBC.rewards(run, random);
-    } else if (s.winner === 1) run = { ...run, hearts: run.hearts - 1 };
+    } else run = { ...run, tries: (run.tries || 0) + 1, hearts: run.hearts - (s.winner === 1 ? 1 : 0) }; // the other side starts next time
     app.run = run;
     app.duel = null;
     show("picking");
-  });
+  }
   Playset.confirm($("leave"), {
     again: "Leave this one?",
     when: () => app.screen === "duel" && !now().over,
     onConfirm: () => show("setup"),
   });
-  const seats = Playset.seats($("seats"), {
-    sides: [{ name: "P1" }, { name: "P2" }],
-    levels: ["low", "mid", "high"].map((id) => ({ id, name: NAMES[id] })),
-    value: app.seats,
-    onPick: (side, value) => {
-      app.seats[side] = value;
-      save();
-      if (app.screen !== "duel") return;
-      stop();
-      selected = null;
-      settle();
-      renderDuel();
-      next();
-    },
-  });
+  /* Who plays: two rows for a Duel, one for your hero in the Gauntlet. There's one of each, and they
+     move to whichever screen is showing. */
+  const levels = ["low", "mid", "high"].map((id) => ({ id, name: NAMES[id] }));
+  Playset.seats($("seats"), { sides: [{ name: "P1" }, { name: "P2" }], levels, value: app.seats, onPick: (side, value) => { app.seats[side] = value; seated(); } });
+  Playset.seats($("mine"), { sides: [{ name: "You" }], levels, value: [app.mine], onPick: (side, value) => { app.mine = value; seated(); } });
+  const who = { seats: $("seats"), mine: $("mine"), hint: $("who-hint") };
+  function seated() {
+    save();
+    selected = null;
+    if (app.screen === "setup") return renderSetup();
+    if (app.screen === "picking") {
+      renderPicking();
+      return autoPick();
+    }
+    stop();
+    settle();
+    renderDuel();
+    next();
+  }
+  function placeWho() {
+    const slot = document.querySelector(`.who[data-screen="${app.screen}"]`);
+    if (who.seats.parentNode !== slot) slot.append(who.seats, who.mine, who.hint);
+    const run = app.run;
+    const gauntlet = app.mode === "gauntlet";
+    who.seats.hidden = gauntlet;
+    who.mine.hidden = gauntlet && app.screen !== "setup" && !!run && (run.hearts === 0 || run.at === run.line.length);
+    if (!gauntlet) who.mine.hidden = true;
+    who.hint.textContent = app.screen !== "setup" ? "" : gauntlet ? (app.mine === "manual" ? "Or let the AI play your hero." : "The AI will play your hero. Stars are only for runs you play yourself.") : isAi(0) && isAi(1) ? "The AI plays both sides, and drafts for both." : "";
+    who.hint.hidden = !who.hint.textContent;
+  }
 
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;

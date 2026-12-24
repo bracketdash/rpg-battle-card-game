@@ -47,6 +47,7 @@
             <ul>
               <li><b>Gauntlet</b>: one hero, six rivals, three hearts. Each win adds a card or a charm to your hero. Orrin the Clockmaker waits at the end.</li>
               <li><b>Duel</b>: choose two heroes, then take turns drafting four cards each. Play a friend on one screen, or the AI. Undo and Hint are here to help you learn.</li>
+              <li>In both, you can let the AI play for you, or watch it play both sides. Change who plays at any time. A Gauntlet the AI helped with earns no star.</li>
             </ul>
             <h3>Tips</h3>
             <ul>
@@ -68,6 +69,7 @@
         <div class="ps-pane">
           <div class="sheet" id="sheet" aria-live="polite"></div>
           <div id="levels" class="ps-segmented--block"></div>
+          <div class="who" data-screen="setup"><div id="seats"></div><div id="mine"></div><p class="ps-hint" id="who-hint"></p></div>
           <button type="button" class="ps-btn--primary ps-btn--block" id="start"></button>
           <button type="button" class="ps-btn--block" id="resume" hidden>Back to your game</button>
         </div>
@@ -82,6 +84,8 @@
           <p class="ps-hint ps-hint--board" id="pick-hint" aria-live="polite"></p>
           <button type="button" class="ps-btn--primary ps-btn--block" id="take">Take it</button>
           <button type="button" class="ps-btn--primary ps-btn--block" id="fight">Fight</button>
+          <div class="who" data-screen="picking"></div>
+          <button type="button" class="ps-btn--block" id="quit">New game</button>
         </div>
         <div class="ps-pane" id="decks"></div>
       </div>
@@ -106,7 +110,7 @@
             <button type="button" id="play" class="ps-btn--primary">Play</button>
             <button type="button" id="again" class="ps-btn--primary">Rematch</button>
           </div>
-          <div id="seats"></div>
+          <div class="who" data-screen="duel"></div>
           <details class="ps-details">
             <summary>What happened</summary>
             <ol class="log" id="log"></ol>

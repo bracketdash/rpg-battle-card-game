@@ -112,5 +112,9 @@
       .map((id) => ({ id, v: value(id) })).sort((a, b) => b.v - a.v)[0].id;
   }
 
-  return { DRAFT, choosePick, LEVELS, WORTH, judge, scoreMoves, choose };
+  /** The card or charm the computer takes when it plays a Gauntlet. A charm is worth about a good card. */
+  const chooseReward = (offer, random = Math.random) =>
+    offer.map((id) => ({ id, v: (DRAFT[id] || 54) + random() * 6 })).sort((a, b) => b.v - a.v)[0].id;
+
+  return { DRAFT, choosePick, chooseReward, LEVELS, WORTH, judge, scoreMoves, choose };
 });

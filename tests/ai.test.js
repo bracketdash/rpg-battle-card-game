@@ -58,6 +58,8 @@ section("the draft", () => {
   check("every card in the pool has a value", POOL.every((id) => A.DRAFT[id] > 0) && Object.keys(A.DRAFT).length === POOL.length);
   let d = G.newDraft(random);
   while (G.picker(d) !== null) d = G.pick(d, A.choosePick(d, "low", random));
+  const offer = G.rewards(G.newRun("vex", random), random);
+  check("it takes one of the rewards", offer.includes(A.chooseReward(offer, random)));
   eq("it picks until both have four", d.picks.map((p) => p.length), [4, 4]);
 });
 done();

@@ -42,7 +42,7 @@
 .sheet__hp { align-items: center; display: flex; gap: 6px; }
 .sheet__hp .ico, .hearts .ico, .fighter__hp .ico { color: var(--ps-danger); }
 #start { margin-top: var(--ps-space-4); }
-#resume, #leave { margin-top: var(--ps-space-3); }
+#resume, #leave, #quit { margin-top: var(--ps-space-3); }
 
 .list { display: grid; gap: 6px; list-style: none; margin: 8px 0 0; padding: 0; }
 .list li { align-items: baseline; display: flex; font-size: var(--ps-text-md); gap: 8px; line-height: 1.35; }
@@ -158,7 +158,8 @@
 
 .log { font-size: var(--ps-text-md); line-height: 1.4; margin: 0; max-height: 320px; overflow: auto; padding-left: 0; list-style: none; }
 .log li { border-top: 1px solid var(--ps-line); padding: 6px 0; }
-#seats { margin-top: var(--ps-space-4); }
+.who { margin-top: var(--ps-space-4); }
+#who-hint { text-align: center; }
 
 /* ---------- the Gauntlet's line of rivals ---------- */
 
