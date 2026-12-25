@@ -178,3 +178,26 @@
   .cards { gap: 6px; }
   .ladder .face { height: 34px; width: 34px; }
 }
+
+/* On a phone the duel is packed closer, and Play stays at the bottom of the screen until the
+   page scrolls past it, so a card can always be played without scrolling. */
+@media (max-width: 959px) {
+  #duel #status { margin-block: 0 var(--ps-space-2); }
+  #duel .arena { padding: 5px; }
+  #duel .fighter { padding: 4px 6px; }
+  #duel .face { height: 50px; width: 50px; }
+  #duel .floats { left: 60px; }
+  #duel .mini { padding-block: 2px; }
+  #duel #hint { margin-top: 6px; min-height: 4.2em; }
+  #duel .card { min-height: 94px; }
+  #duel #hand { margin-top: var(--ps-space-2); }
+  #duel .actions {
+    background: var(--ps-page);
+    bottom: 0;
+    box-shadow: 0 -1px 0 var(--ps-line);
+    margin-top: var(--ps-space-2);
+    padding: var(--ps-space-2) 0 max(var(--ps-space-2), env(safe-area-inset-bottom));
+    position: sticky;
+    z-index: 4;
+  }
+}
